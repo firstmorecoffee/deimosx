@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# PM-agnostic wrapper for the OpenSpec CLI, vendored inside deimosx.
+#
+# Resolution order (always relative to this script's own location,
+# NEVER the caller's cwd):
+#   1. $DEIMOSX_ROOT/node_modules/.bin/openspec
+#   2. pnpm --dir "$DEIMOSX_ROOT" exec openspec
+#   3. Error with install instructions
+#
+# This makes the wrapper invokable from any cwd — including deimos clones
+# and other directories where node_modules is not present.
+
+set -euo pipefail
+
+# Resolve the script's directory, following any symlink chain.
+# macOS lacks `readlink -f`, so walk the chain manually. Iteration cap
+# guards against cyclic symlinks.
+resolve_script_dir() {
+  local src="${BASH_SOURCE[0]}"
+  local i=0
+  while [ -L "$src" ]; do
+    if [ "$i" -ge 40 ]; then
+      echo "error: symlink chain exceeds 40 hops resolving $src — refusing to loop" >&2
+      exit 1
+    fi
+    i=$((i + 1))
+    local dir
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    case "$src" in
+      /*) ;;
+      *) src="$dir/$src" ;;
+    esac
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+
+SCRIPT_DIR="$(resolve_script_dir)"
+# Two distinct roots since the plugin payload moved under plugin/:
+#   PLUGIN_ROOT  = bin/..        — holds openspec/ (the specs); this is also
+#                                  ${CLAUDE_PLUGIN_ROOT} when loaded in deimos.
+#   NPM_ROOT     = bin/../..     — the deimosx repo root, where node_modules/,
+#                                  package.json and pnpm-lock live (shared with
+#                                  husky/lint). The OpenSpec CLI is installed here.
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+NPM_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# OpenSpec discovers its project by walking up from the *process* cwd to find
+# an `openspec/` dir — it has no --cwd/--project flag. When this wrapper is run
+# from elsewhere (e.g. the deimos checkout, where Claude is launched under the
+# deimosx plugin), the caller's cwd has no `openspec/`. cd into PLUGIN_ROOT so
+# OpenSpec always resolves the specs that live alongside this script. The skills
+# only ever pass change *names* and flags to openspec, never relative file
+# paths, so changing cwd here is safe.
+cd "$PLUGIN_ROOT"
+
+if [ -x "$NPM_ROOT/node_modules/.bin/openspec" ]; then
+  exec "$NPM_ROOT/node_modules/.bin/openspec" "$@"
+fi
+
+if command -v pnpm >/dev/null 2>&1; then
+  exec pnpm --dir "$NPM_ROOT" exec openspec "$@"
+fi
+
+echo "Error: openspec is not installed in deimosx." >&2
+echo "" >&2
+echo "Install it from the deimosx repo root:" >&2
+echo "  cd $NPM_ROOT && pnpm install" >&2
+exit 1

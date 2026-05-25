@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Install deimosx into a deimos checkout. One-time setup per checkout; safe to
+# re-run after any change to plugin/ or overlay/ (idempotent — re-runs only
+# re-point symlinks and re-add exclude entries as needed).
+#
+# It does three things, all against the target deimos checkout:
+#
+#   1. The mount. Symlinks deimos/.claude/skills/deimosx -> deimosx/plugin.
+#      Claude Code (v2.1.157+) auto-loads any dir under .claude/skills/ that
+#      carries a .claude-plugin/plugin.json, so a plain `claude` picks deimosx
+#      up with no --plugin-dir flag. This is manual rather than a hook because
+#      the symlink is what makes Claude load deimosx at all — deimosx's own
+#      hooks can't create the thing that loads them.
+#
+#   2. The overlay. Projects overlay/ (the root CLAUDE.md and the .claude/rules
+#      tree) into the checkout as more symlinks:
+#        deimos/CLAUDE.md       -> overlay/CLAUDE.md
+#        deimos/.claude/rules   -> overlay/.claude/rules
+#      Landing under deimos's real .claude/ makes Claude treat them as native
+#      files, so a rule's `paths:` frontmatter genuinely path-scopes it — which
+#      a plugin can't do on its own. Files version-controlled here load natively
+#      there while deimos's tracked tree stays pristine.
+#
+#   3. The git exclude. Excludes the whole /.claude/ dir plus /CLAUDE.md in
+#      deimos's .git/info/exclude, so both the projected symlinks AND the
+#      runtime files Claude Code writes into .claude/ (settings.local.json,
+#      agent memory, history, shell snapshots) are invisible to deimos's
+#      `git status`. The exclusion is local-only (.git/info/exclude, not a
+#      committed .gitignore), keeping the deimosx wiring out of the deimos repo.
+#
+# Usage:
+#   dmx-install [/path/to/deimos]    Install into the given checkout (default: $PWD).
+
+set -euo pipefail
+
+die() { echo "dmx-install: $1" >&2; exit 1; }
+
+DEIMOS_ROOT="${1:-$PWD}"
+
+# This script lives at <deimosx>/bin, so `..` is the deimosx repo root. The
+# plugin payload (the mount target — it carries the manifest) is the plugin/
+# subdir; overlay/ is its sibling. The script is run directly (./bin/dmx-install),
+# never through a symlink, so no symlink-chain resolution is needed here.
+DEIMOSX_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PLUGIN_ROOT="$DEIMOSX_ROOT/plugin"
+OVERLAY="$DEIMOSX_ROOT/overlay"
+
+[ -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" ] || die "no plugin manifest at $PLUGIN_ROOT/.claude-plugin/plugin.json"
+[ -d "$OVERLAY" ] || die "no overlay/ dir at $OVERLAY"
+[ -d "$DEIMOS_ROOT/.git" ] || die "$DEIMOS_ROOT is not a git repo"
+
+EXCLUDE="$DEIMOS_ROOT/.git/info/exclude"
+mkdir -p "$(dirname "$EXCLUDE")"
+touch "$EXCLUDE"
+
+# Add a /-anchored path to .git/info/exclude once. Arg is deimos-root-relative.
+# Skips if already covered: either an exact entry exists, or an ancestor dir is
+# already excluded (e.g. /.claude covers /.claude/rules), so we never write
+# redundant child entries. When the path IS a covering ancestor, also prunes any
+# existing descendant entries it subsumes — so migrating an older install (which
+# excluded /.claude/rules etc. individually) to the broad /.claude collapses them
+# into the single entry rather than leaving stale lines behind.
+exclude_path() {
+  local rel="/$1" ancestor
+  if grep -qxF "$rel" "$EXCLUDE"; then
+    return 0
+  fi
+  ancestor="$rel"
+  while ancestor="${ancestor%/*}" && [ -n "$ancestor" ]; do
+    grep -qxF "$ancestor" "$EXCLUDE" && return 0
+  done
+  # Drop entries strictly under $rel/ (now redundant); keep everything else.
+  # Escape regex metacharacters in $rel so the prefix match is literal.
+  local rel_re
+  rel_re="$(printf '%s' "$rel" | sed 's/[.[\*^$/]/\\&/g')"
+  if grep -qE "^${rel_re}/" "$EXCLUDE"; then
+    grep -vE "^${rel_re}/" "$EXCLUDE" >"$EXCLUDE.tmp" && mv "$EXCLUDE.tmp" "$EXCLUDE"
+  fi
+  printf '%s\n' "$rel" >>"$EXCLUDE"
+  echo "excluded $rel in .git/info/exclude"
+}
+
+# Create one symlink: $1 = deimos-root-relative link path, $2 = absolute target.
+link_one() {
+  local rel="$1" target="$2" link="$DEIMOS_ROOT/$1"
+  mkdir -p "$(dirname "$link")"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    die "$link exists and is not a symlink; refusing to clobber"
+  fi
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
+    echo "already linked: $rel -> $target"
+  else
+    ln -sfn "$target" "$link"
+    echo "linked $rel -> $target"
+  fi
+  exclude_path "$rel"
+}
+
+# Exclude the whole .claude/ dir up front. This covers every symlink we project
+# under it (the ancestor check in exclude_path skips redundant child entries) and
+# also git-ignores the runtime files Claude Code writes there. /CLAUDE.md is a
+# root file, not under .claude/, so it still gets its own entry when projected.
+exclude_path ".claude"
+
+# --- 1. The mount: deimos/.claude/skills/deimosx -> deimosx/plugin ---
+mkdir -p "$DEIMOS_ROOT/.claude/skills"
+link_one ".claude/skills/deimosx" "$PLUGIN_ROOT"
+
+# --- 2. The overlay: project overlay/ into the checkout ---
+# Recurse: place a symlink for $rel (overlay-relative) unless the matching deimos
+# path is a real (non-symlink) directory we should descend into instead, so we
+# link at the deepest point that isn't a pre-existing real dir — never replacing
+# a real deimos directory with a symlink.
+project() {
+  local rel="$1"
+  local src_path="$OVERLAY/$rel" deimos_path="$DEIMOS_ROOT/$rel"
+
+  if [ -d "$deimos_path" ] && [ ! -L "$deimos_path" ] && [ -d "$src_path" ]; then
+    local child
+    for child in "$src_path"/* "$src_path"/.[!.]*; do
+      [ -e "$child" ] || continue
+      project "$rel/$(basename "$child")"
+    done
+    return 0
+  fi
+
+  link_one "$rel" "$src_path"
+}
+
+# Walk the top-level entries of overlay/ (including dotfiles like .claude).
+for entry in "$OVERLAY"/* "$OVERLAY"/.[!.]*; do
+  [ -e "$entry" ] || continue
+  project "$(basename "$entry")"
+done
+
+echo "done. Launch \`claude\` from $DEIMOS_ROOT to load the deimosx plugin."
+echo "(First launch will prompt to trust the project's .claude/ — accept once.)"

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Lint the deimosx-authored markdown with markdownlint. Config is .markdownlint.json
+# and the file set is everything under the repo not excluded by .markdownlintignore
+# (vendored OpenSpec specs and marketplace skills/agents are excluded there — their
+# format is the source tool's, not ours). --dot so dot-prefixed paths are walked,
+# letting .markdownlintignore decide what's in scope rather than the default skip.
+#
+# Unlike lint:sh (shellcheck is a system tool), markdownlint-cli is an npm
+# devDependency, so a `pnpm install`d checkout always has it — no graceful skip.
+# Fails only on real findings.
+
+set -euo pipefail
+
+# Script lives at <repo-root>/bin, so `..` is the repo root.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Invoke the installed binary directly rather than via npx — deterministic, and
+# avoids npm's env-config warnings leaking into the output.
+BIN="node_modules/.bin/markdownlint"
+[ -x "$BIN" ] || { echo "lint:md: markdownlint-cli not installed — run 'pnpm install'" >&2; exit 1; }
+"$BIN" --dot --config .markdownlint.json .
+echo "✔ markdownlint clean"

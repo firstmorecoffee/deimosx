@@ -1,0 +1,7 @@
+# Fast, deterministic checks on every commit. The heavier `claude plugin
+# validate` is deferred to pre-push. lint:sh skips gracefully if shellcheck
+# is not installed, so a fresh clone without it can still commit.
+pnpm lint:vendoring
+pnpm lint:sh
+pnpm lint:prettier
+pnpm lint:md

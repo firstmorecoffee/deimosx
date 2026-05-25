@@ -1,0 +1,4 @@
+# Full lint before anything leaves the machine, including the heavier
+# `claude plugin validate`. Each sub-check skips gracefully if its tool
+# (shellcheck, claude) is missing, failing only on real violations.
+pnpm lint

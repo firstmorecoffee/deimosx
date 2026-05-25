@@ -1,0 +1,15 @@
+# markdownlint governs only the docs deimosx authors. Everything below is either
+# tooling config or vendored/generated content whose markdown format is dictated
+# by its source tool, not by us — reflowing it would be wiped on the next
+# regeneration and fight bin/dmx-check-vendoring.
+.husky/
+.github/
+.claude/
+node_modules/
+
+# Vendored OpenSpec skills + marketplace agent (regenerated/re-copied upstream).
+plugin/agents/
+plugin/skills/
+
+# OpenSpec-generated specs and archived changes (format is the openspec CLI's).
+plugin/openspec/

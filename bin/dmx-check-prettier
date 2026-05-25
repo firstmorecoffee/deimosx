@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Check formatting of deimosx-authored markdown + JSON with prettier. Config is
+# prettier.config.js and the file set is the whole repo minus .prettierignore
+# (which mirrors .markdownlintignore: vendored/generated trees and tooling dirs
+# are excluded — their format is their source tool's, not ours).
+#
+# Like lint:md, prettier is an npm devDependency, so a `pnpm install`d checkout
+# always has it — no graceful skip. Runs in check mode (no writes); fails if any
+# file would be reformatted. Use `pnpm prettier:write` to apply.
+
+set -euo pipefail
+
+# Script lives at <repo-root>/bin, so `..` is the repo root.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+BIN="node_modules/.bin/prettier"
+[ -x "$BIN" ] || { echo "lint:prettier: prettier not installed — run 'pnpm install'" >&2; exit 1; }
+"$BIN" --check .
+echo "✔ prettier clean"

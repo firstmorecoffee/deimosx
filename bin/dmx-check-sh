@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run shellcheck over every bash script in the repo's two bin/ dirs — the
+# repo-root bin/ (dev tooling: linters, installers) and plugin/bin/ (the
+# dmx-openspec runtime wrapper). Scripts are discovered by shebang, so new ones
+# are covered automatically. Skips gracefully — exit 0 — if shellcheck is not
+# installed, since it's a system tool, not an npm dependency; a fresh clone
+# without it should still be able to commit. Fails only on real findings.
+
+set -euo pipefail
+
+# Script lives at <repo-root>/bin, so `..` is the repo root.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if ! command -v shellcheck >/dev/null 2>&1; then
+  echo "lint:sh: shellcheck not installed (brew install shellcheck) — skipping" >&2
+  exit 0
+fi
+
+grep -rlE '^#!.*\b(bash|sh)\b' bin plugin/bin | xargs shellcheck
+echo "✔ shellcheck clean"

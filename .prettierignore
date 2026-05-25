@@ -1,0 +1,19 @@
+# prettier formats only deimosx-authored markdown + JSON. This list mirrors
+# .markdownlintignore: tooling/runtime dirs and vendored/generated trees whose
+# format is dictated by their source tool, not us.
+
+# Dependencies / lockfile (pnpm-managed)
+node_modules/
+pnpm-lock.yaml
+
+# Tooling + Claude Code runtime config (git-excluded; settings are hand-shaped)
+.husky/
+.github/
+.claude/
+
+# Vendored OpenSpec skills + marketplace agent (regenerated/re-copied upstream)
+plugin/agents/
+plugin/skills/
+
+# OpenSpec-generated specs and archived changes (format is the openspec CLI's)
+plugin/openspec/
