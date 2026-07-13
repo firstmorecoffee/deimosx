@@ -2,10 +2,10 @@
 
 A Claude Code plugin for working on [deimos](https://github.com/deimoscontrols/deimos).
 
-It bundles an [OpenSpec](https://github.com/Fission-AI/OpenSpec) workflow (propose, apply, review, sync, archive
-changes), codebase-exploration and branch-tidying skills, and standing project guidance (a `CLAUDE.md` and path-scoped
-rules) — all version-controlled here, separate from deimos, and projected into a deimos checkout by symlink so deimos's
-own tree stays pristine.
+It bundles an [OpenSpec](https://github.com/Fission-AI/OpenSpec) workflow (propose, apply, sync-specs, archive changes),
+a multi-agent self-review/fix pipeline, codebase-exploration and branch-tidying skills, and standing project guidance (a
+`CLAUDE.md` and path-scoped rules) — all version-controlled here, separate from deimos, and projected into a deimos
+checkout by symlink so deimos's own tree stays pristine.
 
 ## Quickstart
 
@@ -28,19 +28,22 @@ That's it — a plain `claude` launch from the deimos checkout loads deimosx. Th
 
 **Skills** (`/deimosx:<name>`):
 
-| Skill             | Purpose                                                                         |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `dmx-propose`     | Create a change with all its OpenSpec artifacts                                 |
-| `dmx-apply`       | Implement a change's tasks                                                      |
-| `dmx-explore`     | Thinking-partner mode — investigate, don't implement                            |
-| `dmx-review`      | Multi-agent self-review of the branch diff                                      |
-| `dmx-fix`         | Remediate the findings `dmx-review` records                                     |
-| `dmx-orchestrate` | Drive a change end-to-end: chunk tasks, run apply → review → fix, then simplify |
-| `dmx-sync`        | Sync a change's delta specs into the main specs                                 |
-| `dmx-archive`     | Archive a completed change                                                      |
-| `dmx-squash`      | Squash branch history into a clean commit                                       |
+| Skill         | Purpose                                                                         |
+| ------------- | ------------------------------------------------------------------------------- |
+| `propose`     | Create a change with all its OpenSpec artifacts                                 |
+| `apply`       | Implement a change's tasks                                                      |
+| `explore`     | Thinking-partner mode — investigate, don't implement                            |
+| `review`      | Multi-agent self-review of the branch diff (judged findings, no scoring)        |
+| `fix`         | Triage `review`'s findings and apply the sustained fixes in one pass            |
+| `orchestrate` | Drive a change end-to-end: per chunk, implement → repair loop until triage-done |
+| `sync-specs`  | Sync a change's delta specs into the main specs                                 |
+| `archive`     | Archive a completed change (prunes touched specs by default; `--no-prune`)      |
+| `prune`       | Simplify bloated main specs into concise behavioral assertions                  |
+| `squash`      | Squash branch history into a clean commit                                       |
 
-**Agent:** `dmx-simplifier` — code simplification, adapted for deimos's languages.
+**Agents:** `code-simplifier` (code simplification, adapted for deimos's languages), `triage` (rules on review findings
+— sustain/dismiss/refer-up, read-only), `fixer` (applies one triaged cluster's fix; the pipeline's only write-capable
+agent).
 
 **Standing context:** a project `CLAUDE.md` and per-concern rule files projected into the deimos checkout (see
 [Layout](#layout)).
@@ -54,6 +57,7 @@ deimosx keeps its tooling in a separate repo from deimos and projects the releva
 ├── deimos/      the real project — you launch Claude here; never modified by deimosx.
 └── deimosx/     this repo.
     ├── plugin/     the Claude Code plugin, mounted at deimos/.claude/skills/deimosx
+    │                 (skills/, agents/, reference/ — shared cross-skill prose —, openspec/, docs/, bin/)
     ├── overlay/    projected into deimos as git-excluded symlinks:
     ├── bin/        dev tooling, run at the repo root: dmx-install (setup), dmx-check-* (lint)
     ├── docs/       contributor notes: how the skills and plugins are vendored
@@ -75,7 +79,8 @@ hooks can't create it.
 **Two roots at runtime.** The deimos source is the current working tree — skills read and write it with ordinary
 relative paths (`src/...`) and run `git` against it directly. deimosx's own content is reached through
 `${CLAUDE_PLUGIN_ROOT}`, which resolves to `deimosx/plugin`. So specs live at `${CLAUDE_PLUGIN_ROOT}/openspec/...` and
-the CLI is the bundled `dmx-openspec` (the plugin's `bin/` is on the Bash tool's PATH).
+the CLI is the bundled `openspec` wrapper (the plugin's `bin/` is on the Bash tool's PATH, so bare `openspec` resolves
+to it — deliberately, so the vendored skills call the CLI verbatim).
 
 **Standing context as native files.** `dmx-install` also projects `overlay/` into the checkout:
 `overlay/CLAUDE.md → deimos/CLAUDE.md` and `overlay/.claude/rules/ → deimos/.claude/rules/`. Landing under deimos's real
@@ -88,8 +93,8 @@ agent memory, history, shell snapshots) also stay out of deimos's `git status` �
 its per-path exclude entries into the single `.claude/` one.
 
 **Specs are out of the working tree.** Because they live under `${CLAUDE_PLUGIN_ROOT}`, grep and Glob don't surface
-them. The projected `CLAUDE.md` therefore points Claude at them explicitly — run `dmx-openspec list --specs` for the
-current capabilities, then `Read` one by path — so a plain deimos session knows they exist without enumerating them in
+them. The projected `CLAUDE.md` therefore points Claude at them explicitly — run `openspec list --specs` for the current
+capabilities, then `Read` one by path — so a plain deimos session knows they exist without enumerating them in
 always-loaded context. The flip side: specs and code are in separate git repos that can drift, so keeping them in sync
 is a manual discipline.
 
@@ -98,10 +103,10 @@ is a manual discipline.
 Run `pnpm lint` before committing. It runs `shellcheck` over `bin/` and `plugin/bin/`, `markdownlint` over the
 deimosx-authored markdown (config in `.markdownlint.json`, scope in `.markdownlintignore`),
 `claude plugin validate --strict plugin/`, and the deimosx vendoring invariants in `bin/dmx-check-vendoring` (see
-[`docs/openspec-skills.md`](docs/openspec-skills.md) and [`docs/vendored-plugins.md`](docs/vendored-plugins.md)). The
-same checks run as husky hooks: pre-commit runs the fast ones (vendoring, shellcheck, markdownlint), pre-push runs the
-full lint. The system-tool checks (`shellcheck`, `claude`) skip with a warning if absent, so a fresh clone can still
-commit; bypass with `git commit --no-verify`.
+[`docs/openspec.md`](docs/openspec.md) and [`docs/vendored-plugins.md`](docs/vendored-plugins.md)). The same checks run
+as husky hooks: pre-commit runs the fast ones (vendoring, shellcheck, markdownlint), pre-push runs the full lint. The
+system-tool checks (`shellcheck`, `claude`) skip with a warning if absent, so a fresh clone can still commit; bypass
+with `git commit --no-verify`.
 
 After editing a skill the change is live; after editing an agent, run `/reload-plugins`.
 

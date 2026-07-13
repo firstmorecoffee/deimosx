@@ -1,11 +1,14 @@
 ---
-name: dmx-propose
+name: propose
 description: Propose a new change with all artifacts generated in one step. Use when the user wants to quickly describe what they want to build and get a complete proposal with design, specs, and tasks ready for implementation.
-argument-hint: "[change-name or description]"
+argument-hint: "[change-name | description]"
+allowed-tools: Bash(openspec new *) Bash(openspec status *) Bash(openspec instructions *)
+license: MIT
+compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  generatedBy: "1.3.1"
+  generatedBy: "1.4.1"
 ---
 
 Propose a new change - create the change and generate all artifacts in one step.
@@ -17,9 +20,7 @@ I'll create a change with artifacts:
 
 When ready to implement, run /deimosx:apply
 
-**Where things live (deimosx plugin model):** this skill ships in the deimosx plugin; artifacts are created in the plugin tree at `${CLAUDE_PLUGIN_ROOT}/openspec/changes/<name>/`, but they describe work on the deimos code. Claude is launched from inside the **deimos checkout**, so the deimos source IS the current working tree — when grounding a proposal, design, or specs in reality, read it with ordinary relative paths. Write tasks so the implementer knows code edits land in the current deimos tree while artifacts/specs stay under `${CLAUDE_PLUGIN_ROOT}/openspec/`.
-
-**Spec-authoring conventions:** when writing or revising capability specs (`spec.md` artifacts), follow the house conventions in `${CLAUDE_SKILL_DIR}/references/openspec-conventions.md` — intent over implementation, every MUST/SHALL traceable to a maintainer source, scenarios that add detail rather than restate, scope-limits folded into prose, and forward-looking work deferred to `openspec/BACKLOG.md`. Read it before authoring spec artifacts.
+**Where things live (deimosx plugin model):** this skill ships in the deimosx plugin and Claude is launched from inside the **deimos checkout** — the deimos source IS the current working tree, so ground proposals, designs, and specs in it with ordinary relative paths. Artifacts land at the paths the CLI reports (`resolvedOutputPath`, inside the plugin tree). Write tasks so the implementer knows code edits land in the current deimos tree while artifacts stay in the plugin tree; the two commit separately.
 
 ---
 
@@ -38,17 +39,18 @@ When ready to implement, run /deimosx:apply
 
 2. **Create the change directory**
    ```bash
-   dmx-openspec new change "<name>"
+   openspec new change "<name>"
    ```
-   This creates a scaffolded change at `${CLAUDE_PLUGIN_ROOT}/openspec/changes/<name>/` with `.openspec.yaml`.
+   This creates a scaffolded change in the planning home resolved by the CLI with `.openspec.yaml`.
 
 3. **Get the artifact build order**
    ```bash
-   dmx-openspec status --change "<name>" --json
+   openspec status --change "<name>" --json
    ```
    Parse the JSON to get:
    - `applyRequires`: array of artifact IDs needed before implementation (e.g., `["tasks"]`)
    - `artifacts`: list of all artifacts with their status and dependencies
+   - `planningHome`, `changeRoot`, `artifactPaths`, and `actionContext`: path and scope context. Use these instead of assuming repo-local paths.
 
 4. **Create artifacts in sequence until apply-ready**
 
@@ -59,22 +61,22 @@ When ready to implement, run /deimosx:apply
    a. **For each artifact that is `ready` (dependencies satisfied)**:
       - Get instructions:
         ```bash
-        dmx-openspec instructions <artifact-id> --change "<name>" --json
+        openspec instructions <artifact-id> --change "<name>" --json
         ```
       - The instructions JSON includes:
         - `context`: Project background (constraints for you - do NOT include in output)
         - `rules`: Artifact-specific rules (constraints for you - do NOT include in output)
         - `template`: The structure to use for your output file
         - `instruction`: Schema-specific guidance for this artifact type
-        - `outputPath`: Where to write the artifact
+        - `resolvedOutputPath`: Resolved path or pattern to write the artifact
         - `dependencies`: Completed artifacts to read for context
       - Read any completed dependency files for context
-      - Create the artifact file using `template` as the structure
+      - Create the artifact file using `template` as the structure and write it to `resolvedOutputPath`
       - Apply `context` and `rules` as constraints - but do NOT copy them into the file
       - Show brief progress: "Created <artifact-id>"
 
    b. **Continue until all `applyRequires` artifacts are complete**
-      - After creating each artifact, re-run `dmx-openspec status --change "<name>" --json`
+      - After creating each artifact, re-run `openspec status --change "<name>" --json`
       - Check if every artifact ID in `applyRequires` has `status: "done"` in the artifacts array
       - Stop when all `applyRequires` artifacts are done
 
@@ -82,9 +84,27 @@ When ready to implement, run /deimosx:apply
       - Use **AskUserQuestion tool** to clarify
       - Then continue with creation
 
-5. **Show final status**
+5. **Final review (non-blocking)**
+
+   Once all `applyRequires` artifacts are done, spawn ONE `general-purpose` agent (Agent tool,
+   not Skill tool) to review the change for internal consistency, accuracy against the
+   codebase, and idiomatic fit. The exact prompt lives in
+   `${CLAUDE_SKILL_DIR}/references/final-review-prompt.md` — read it, substitute the change
+   name and the CLI-reported `changeRoot` path, and pass it as the agent prompt. The prompt
+   holds the agent read-only; **you** apply the auto-fixes below, in this conversation.
+
+   When the agent returns:
+   - **Auto-fixable** findings: apply them directly (they are factual/consistency fixes the
+     agent already scoped to a specific edit). Re-verify any artifact you edit still exists.
+   - **Judgment calls**: surface them to the user in the Output below — do not act on them.
+   - **Clean**: note it and move on.
+
+   This is a quality pass, not a gate. If the agent fails or returns nothing, continue to
+   Output — never block the proposal on the review.
+
+6. **Show final status**
    ```bash
-   dmx-openspec status --change "<name>"
+   openspec status --change "<name>"
    ```
 
 **Output**
@@ -92,19 +112,20 @@ When ready to implement, run /deimosx:apply
 After completing all artifacts, summarize:
 - Change name and location
 - List of artifacts created with brief descriptions
+- Any **judgment-call** findings from the final review (step 5) the user should weigh, and
+  a one-line note of what was auto-fixed (omit this if the review was clean or skipped)
 - What's ready: "All artifacts created! Ready for implementation."
 - Prompt: "Run `/deimosx:apply` or ask me to implement to start working on the tasks."
 
 **Artifact Creation Guidelines**
 
-- Follow the `instruction` field from `dmx-openspec instructions` for each artifact type
+- Follow the `instruction` field from `openspec instructions` for each artifact type
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
 - Use `template` as the structure for your output file - fill in its sections
 - **IMPORTANT**: `context` and `rules` are constraints for YOU, not content for the file
   - Do NOT copy `<context>`, `<rules>`, `<project_context>` blocks into the artifact
   - These guide what you write, but should never appear in the output
-- **Size task sections as independently-implementable units.** When writing `tasks.md`, author each top-level numbered section so it reads as one coherent, focused piece of work that could be implemented on its own. Prefer splitting a section into two when its subtasks span clearly unrelated files or concerns, rather than packing everything into one sprawling section. Cohesive, right-sized sections make a plan easier to follow and to implement piece by piece.
 
 **Guardrails**
 - Create ALL artifacts needed for implementation (as defined by schema's `apply.requires`)
@@ -112,5 +133,5 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, ask if user wants to continue it or create a new one
 - Verify each artifact file exists after writing before proceeding to next
-- Ground artifacts in the deimos source (the current working tree), not the deimosx plugin tree
-- Use the `dmx-openspec` command (the plugin's bundled wrapper, on the Bash tool PATH), not bare `openspec`; the wrapper resolves the CLI and project dir from its own location, so it works from any cwd
+- The step-5 final review is non-blocking: apply its auto-fixes, surface its judgment calls,
+  and never let a review failure or empty result hold up the proposal

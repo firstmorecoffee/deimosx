@@ -29,8 +29,8 @@ tooling or specs into deimos, and never commit deimos source into deimosx.
 
 The deimos capabilities are specced under `.claude/skills/deimosx/openspec/specs/` (the specs live in the deimosx repo,
 not the deimos tracked tree). Read one with `Read` at `.claude/skills/deimosx/openspec/specs/<capability>/spec.md`, or
-run `dmx-openspec list --specs` for the current set of capabilities, or browse via the `dmx-` OpenSpec skills. When a
-spec disagrees with the code, the code wins.
+run `openspec list --specs` (the plugin's bundled CLI wrapper) for the current set of capabilities, or browse via the
+`/deimosx:*` OpenSpec skills. When a spec disagrees with the code, the code wins.
 
 ## See also
 

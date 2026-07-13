@@ -25,11 +25,12 @@ at <https://code.claude.com/llms.txt> for anything newer or subtler.
 | Single-file edits, docs, formatting    | Haiku/Sonnet  |
 | Multi-file implementation, reviews     | Sonnet        |
 | Architecture, orchestration, security  | Opus          |
-| Confidence scoring, classification     | Haiku         |
+| Mechanical classification, extraction  | Haiku         |
 
 Upgrading is cheap; wasting Opus on file discovery is not. A simplifier/refiner that must reason
-about behavior preservation across a whole change reasonably warrants Opus; a per-finding confidence
-scorer should be Haiku.
+about behavior preservation across a whole change reasonably warrants Opus; a path-gathering or
+summarize-the-diff helper should be Haiku. (Judgment calls — triage verdicts, review findings —
+are not "mechanical classification"; those warrant Sonnet.)
 
 ## Role and body
 
@@ -41,12 +42,14 @@ scorer should be Haiku.
 - Subagent subfolders become part of the scoped ID for plugin agents
   (`agents/review/security.md` → `<plugin>:review:security`). Keep `name` unique across the tree.
 
-## The can't-spawn-subagents constraint
+## Nesting and the fan-out house rule
 
-- **Subagents cannot spawn other subagents.** If an agent's body or an orchestrator's prompt expects
-  this agent to itself fan out to parallel sub-agents, that won't work when it runs *as* a subagent.
-  Such fan-out must happen in the main conversation. (See the skills checklist's fan-out section — it
-  governs how orchestrators compose fan-out work.)
+- Nested subagent spawns are supported (Claude Code v2.1.172+, depth-capped at 5), but the house
+  rule keeps fan-out loops in the **main conversation by choice** — loop state and ledgers belong
+  in the main transcript. A **leaf** agent (triage, fixer, the prune agent) should declare a
+  `tools:` list without the Agent tool and state that it spawns nothing; flag a leaf whose body
+  expects to fan out. (See the skills checklist's fan-out section — it governs how orchestrators
+  compose fan-out work.)
 
 ## Common findings to raise
 

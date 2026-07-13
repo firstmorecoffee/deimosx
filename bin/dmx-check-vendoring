@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Assert the deimosx vendoring invariants — the patches we apply on top of the
-# generated OpenSpec skills and the vendored marketplace plugins, which a plain
-# `claude plugin validate` cannot know about.
+# Assert the deimosx vendoring invariants — the minimal local modifications kept
+# on top of the regenerated OpenSpec skills and the vendored marketplace
+# artifacts, which a plain `claude plugin validate` cannot know about.
 #
-# This script is the authoritative statement of *what* must hold after the
-# upstream skills/plugins are regenerated or re-copied. The companion docs
-# (docs/openspec-skills.md, docs/vendored-plugins.md) explain *why* each patch
-# exists; they point here for the checks rather than re-listing them.
+# Philosophy: adapt the environment, not the vendored text. The bundled wrapper
+# is named `openspec` so vendored skills call the CLI verbatim, and house
+# conventions live in plugin/openspec/config.yaml (which survives regeneration)
+# rather than in skill patches — so the patch surface asserted here stays small.
+# The companion docs (docs/openspec.md, docs/vendored-plugins.md) explain *why*
+# each surviving modification exists; they point here for the checks rather
+# than re-listing them.
 #
 # Reports every violated invariant, then exits non-zero if any failed.
 
@@ -22,9 +25,9 @@ fail=0
 report() { echo "FAIL: $1" >&2; fail=1; }
 
 # Assert each named file carries the plugin-model note. The note (headed
-# "Where things live (deimosx plugin model)") is the actual patch we re-apply,
-# so we grep for it directly — a bare ${CLAUDE_PLUGIN_ROOT} mention elsewhere in
-# the file would let a wiped note slip through. Names the offending file on fail.
+# "Where things live (deimosx plugin model)") is the one substantive patch we
+# re-apply, so we grep for it directly — a bare ${CLAUDE_PLUGIN_ROOT} mention
+# elsewhere in the file would let a wiped note slip through.
 expect_note() {
   local f
   for f in "$@"; do
@@ -33,46 +36,152 @@ expect_note() {
   done
 }
 
-# --- OpenSpec skills (docs/openspec-skills.md) ---
+# --- Environment adaptation (the wrapper) ---
 
-# 1. No bare `openspec` command calls remain (must all go through dmx-openspec).
-if grep -rnE '(^|[^-])openspec (list|status|new|instructions)' "$SKILLS"/*/SKILL.md \
-    | grep -v 'dmx-openspec'; then
-  report "bare 'openspec' command call(s) in skills — should be 'dmx-openspec'"
+# 1. The bundled wrapper is named `openspec`, is executable, and still cd's to
+#    the plugin root — the load-bearing line: the CLI discovers its project by
+#    walking up from the *process* cwd, and the caller's cwd is a deimos
+#    checkout with no openspec/.
+[ -x plugin/bin/openspec ] || report "plugin/bin/openspec missing or not executable"
+# shellcheck disable=SC2016 # literal string in the wrapper, not an expansion
+grep -qF 'cd "$PLUGIN_ROOT"' plugin/bin/openspec 2>/dev/null \
+  || report 'plugin/bin/openspec no longer cd'"'"'s to $PLUGIN_ROOT'
+[ ! -e plugin/bin/dmx-openspec ] || report "stale plugin/bin/dmx-openspec remnant"
+
+# 2. No dmx-openspec remnants anywhere user-facing.
+if grep -rn 'dmx-openspec' plugin README.md overlay 2>/dev/null; then
+  report "stale 'dmx-openspec' reference(s) — the wrapper is now 'openspec'"
 fi
 
-# 2. Plugin-model note present in the patched OpenSpec skills.
-expect_note "$SKILLS"/dmx-apply/SKILL.md "$SKILLS"/dmx-explore/SKILL.md \
-            "$SKILLS"/dmx-propose/SKILL.md "$SKILLS"/dmx-sync/SKILL.md
+# --- Regenerated OpenSpec skills (docs/openspec.md) ---
 
-# 3. No `opsx` references remain (renamed to dmx).
-if grep -rn 'opsx' "$SKILLS"/*/SKILL.md; then
-  report "stale 'opsx' reference(s) in skills — should be 'dmx'"
+# 3. Version pin agreement: each vendored skill's generatedBy matches the exact
+#    @fission-ai/openspec pin in package.json (catches a half-done upgrade).
+PIN="$(sed -n 's/.*"@fission-ai\/openspec": "\([^"]*\)".*/\1/p' package.json)"
+for f in "$SKILLS"/propose/SKILL.md "$SKILLS"/apply/SKILL.md \
+         "$SKILLS"/explore/SKILL.md "$SKILLS"/sync-specs/SKILL.md \
+         "$SKILLS"/archive/SKILL.md; do
+  grep -q "generatedBy: \"$PIN\"" "$f" \
+    || report "generatedBy in $f does not match the package.json pin ($PIN)"
+done
+
+# 4. Slash-prefix patch held: upstream hardcodes /opsx: commands.
+if grep -rn 'opsx:' "$SKILLS"/*/SKILL.md; then
+  report "stale '/opsx:' slash-command reference(s) — should be '/deimosx:'"
 fi
 
-# 4. No references to un-vendored upstream skill names remain.
-if grep -rnE 'openspec-(sync-specs|continue-change|apply-change|archive-change)' "$SKILLS"/*/SKILL.md; then
-  report "reference(s) to un-vendored upstream openspec-* skill names"
+# 5. No references to upstream openspec-* skill names remain (catches an
+#    unpatched archive → sync handoff after regeneration).
+if grep -rnE 'openspec-(propose|explore|sync-specs|new-change|continue-change|apply-change|archive-change|bulk-archive-change|ff-change|verify-change|onboard)' \
+    "$SKILLS"/*/SKILL.md; then
+  report "reference(s) to upstream openspec-* skill names"
 fi
 
-# --- Vendored marketplace plugins (docs/vendored-plugins.md) ---
-
-# 5. Plugin-model note present in both vendored marketplace artifacts.
-expect_note "$SKILLS"/dmx-review/SKILL.md "$AGENTS"/dmx-simplifier.md
-
-# 6. Review is local self-review (writes dmx-review.json), not GitHub posting.
-grep -q 'dmx-review.json' "$SKILLS"/dmx-review/SKILL.md \
-  || report "dmx-review no longer references dmx-review.json output"
-if grep -niE 'gh pr comment|post.*pull request' "$SKILLS"/dmx-review/SKILL.md; then
-  report "dmx-review appears to post to a GitHub PR — should be local self-review"
+# 6. Unprefixed skill names: the slash command derives from the directory name,
+#    and the plugin namespace (/deimosx:) does the disambiguating.
+for d in propose apply explore sync-specs archive review fix orchestrate squash prune; do
+  if [ ! -f "$SKILLS/$d/SKILL.md" ]; then
+    report "missing skill $SKILLS/$d/SKILL.md"
+  elif ! grep -q "^name: $d\$" "$SKILLS/$d/SKILL.md"; then
+    report "$SKILLS/$d/SKILL.md 'name:' does not match its directory"
+  fi
+done
+if grep -rn 'name: dmx-\|/deimosx:dmx-' "$SKILLS" "$AGENTS"; then
+  report "stale dmx- prefixed skill/agent name(s)"
 fi
 
-# 7. Simplifier renamed and de-JS-ified.
-grep -q '^name: dmx-simplifier' "$AGENTS"/dmx-simplifier.md \
-  || report "dmx-simplifier agent 'name:' is not 'dmx-simplifier'"
-if grep -niE 'ES modules|React|arrow function' "$AGENTS"/dmx-simplifier.md; then
-  report "dmx-simplifier still carries JS/TS-specific standards — should be de-JS-ified"
+# 7. Plugin-model note present in every artifact that runs against the two-repo
+#    split (the vendored five, the pipeline skills, and the agent).
+expect_note "$SKILLS"/propose/SKILL.md "$SKILLS"/apply/SKILL.md \
+            "$SKILLS"/explore/SKILL.md "$SKILLS"/sync-specs/SKILL.md \
+            "$SKILLS"/archive/SKILL.md "$SKILLS"/review/SKILL.md \
+            "$SKILLS"/fix/SKILL.md "$SKILLS"/orchestrate/SKILL.md \
+            "$SKILLS"/squash/SKILL.md "$SKILLS"/prune/SKILL.md \
+            "$AGENTS"/code-simplifier.md "$AGENTS"/triage.md "$AGENTS"/fixer.md
+
+# 8. House conventions live in config.yaml, not skill patches — and the old
+#    conventions reference must not resurrect.
+grep -q '^rules:' plugin/openspec/config.yaml \
+  || report "plugin/openspec/config.yaml has no rules: block"
+grep -q '^  specs:' plugin/openspec/config.yaml \
+  || report "config.yaml rules: has no specs: bucket"
+grep -q '^  tasks:' plugin/openspec/config.yaml \
+  || report "config.yaml rules: has no tasks: bucket"
+[ ! -e "$SKILLS/propose/references/openspec-conventions.md" ] \
+  || report "openspec-conventions.md resurrected under propose/references/"
+[ -f plugin/openspec/BACKLOG.md ] || report "plugin/openspec/BACKLOG.md missing"
+
+# 8b. Local mods held (docs/openspec.md §Local modifications 9-12):
+#     these are NOT upstream and regeneration silently drops them.
+# shellcheck disable=SC2016 # literal injection syntax, not an expansion
+grep -qF '!`openspec list --json`' "$SKILLS"/explore/SKILL.md \
+  || report "explore lost its openspec-list context injection"
+if grep -nE 'Use Skill tool|Skill tool to invoke' "$SKILLS"/archive/SKILL.md; then
+  report "archive routes composition through the Skill tool — should spawn direct agents"
 fi
+grep -q 'skills/sync-specs/SKILL.md' "$SKILLS"/archive/SKILL.md \
+  || report "archive's sync handoff no longer follows the sync-specs workflow"
+grep -q 'reference/prune-agent-task.md' "$SKILLS"/archive/SKILL.md \
+  || report "archive lost its default prune step"
+grep -q 'no-prune' "$SKILLS"/archive/SKILL.md \
+  || report "archive lost the --no-prune escape hatch"
+grep -q 'final-review-prompt.md' "$SKILLS"/propose/SKILL.md \
+  || report "propose lost its final-review step"
+[ -f "$SKILLS/propose/references/final-review-prompt.md" ] \
+  || report "propose/references/final-review-prompt.md missing"
+[ -f plugin/reference/prune-agent-task.md ] \
+  || report "plugin/reference/prune-agent-task.md missing (archive's prune step depends on it)"
+
+# 8c. The shared references are the single sources of truth for the pipeline.
+[ -f plugin/reference/review-fanout.md ] \
+  || report "plugin/reference/review-fanout.md missing"
+grep -q 'reference/review-fanout.md' "$SKILLS"/review/SKILL.md \
+  || report "review skill no longer points at reference/review-fanout.md"
+grep -q 'reference/review-fanout.md' "$SKILLS"/orchestrate/SKILL.md \
+  || report "orchestrate no longer points at reference/review-fanout.md"
+[ -f plugin/reference/triage-and-fix.md ] \
+  || report "plugin/reference/triage-and-fix.md missing"
+grep -q 'reference/triage-and-fix.md' "$SKILLS"/fix/SKILL.md \
+  || report "fix skill no longer points at reference/triage-and-fix.md"
+grep -q 'reference/triage-and-fix.md' "$SKILLS"/orchestrate/SKILL.md \
+  || report "orchestrate no longer points at reference/triage-and-fix.md"
+grep -q 'reference/prune-agent-task.md' "$SKILLS"/prune/SKILL.md \
+  || report "prune skill no longer points at reference/prune-agent-task.md"
+if grep -rn 'prune/references/agent-task.md' "$SKILLS" plugin/reference docs README.md; then
+  report "stale prune/references/agent-task.md path — it moved to plugin/reference/prune-agent-task.md"
+fi
+
+# 8d. Triage-by-judgment invariants: no numeric confidence scoring anywhere in
+#     the shipped pipeline, a read-only triage leaf, and a fixer that never
+#     touches git.
+if grep -rniE '0-100|80[ -]point|below 80|"confidence"' "$SKILLS" "$AGENTS" plugin/reference; then
+  report "numeric confidence-scoring language resurfaced in the plugin payload"
+fi
+if grep -E '^tools:' "$AGENTS"/triage.md | grep -qE 'Edit|Write'; then
+  report "triage agent has write tools — it must be a read-only leaf"
+fi
+grep -q 'Never touch git' "$AGENTS"/fixer.md \
+  || report "fixer agent lost its never-touch-git rule"
+
+# --- Vendored marketplace artifacts (docs/vendored-plugins.md) ---
+
+# 9. Review is local self-review (writes dmx-review.json), not GitHub posting.
+grep -q 'dmx-review.json' "$SKILLS"/review/SKILL.md \
+  || report "review skill no longer references dmx-review.json output"
+if grep -rniE 'gh pr comment|post.*pull request' "$SKILLS"/review/SKILL.md \
+    "$SKILLS"/fix/SKILL.md "$SKILLS"/orchestrate/SKILL.md plugin/reference "$AGENTS"; then
+  report "review pipeline appears to post to a GitHub PR — should be local self-review"
+fi
+
+# 10. Simplifier kept under its upstream name, de-JS-ified, with the
+#     structured-return contract.
+grep -q '^name: code-simplifier' "$AGENTS"/code-simplifier.md \
+  || report "simplifier agent 'name:' is not 'code-simplifier'"
+if grep -niE 'ES modules|React|arrow function' "$AGENTS"/code-simplifier.md; then
+  report "code-simplifier still carries JS/TS-specific standards — should be de-JS-ified"
+fi
+grep -q 'final message MUST be the report' "$AGENTS"/code-simplifier.md \
+  || report "code-simplifier lost its structured-return contract"
 
 if [ "$fail" -eq 0 ]; then
   echo "✔ vendoring invariants hold"

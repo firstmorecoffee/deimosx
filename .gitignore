@@ -1,1 +1,4 @@
 node_modules/
+
+# Runtime scratch area for the plugin's skills (dmx-review.json findings file).
+plugin/.claude/
