@@ -13,3 +13,7 @@ plugin/skills/
 
 # OpenSpec-generated specs and archived changes (format is the openspec CLI's).
 plugin/openspec/
+
+# Committed upstream Claude Code docs snapshot (fetched verbatim by
+# bin/dmx-fetch-claude-docs; format is upstream's).
+docs/claude-upstream/

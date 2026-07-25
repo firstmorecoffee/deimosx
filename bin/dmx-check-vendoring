@@ -78,26 +78,24 @@ if grep -rnE 'openspec-(propose|explore|sync-specs|new-change|continue-change|ap
 fi
 
 # 6. Unprefixed skill names: the slash command derives from the directory name,
-#    and the plugin namespace (/deimosx:) does the disambiguating.
+#    and the plugin namespace (/deimosx:) does the disambiguating. The suite
+#    roster is asserted explicitly (a removal must be deliberate), but the
+#    name check discovers from disk so a new skill is covered the day it lands.
 for d in propose apply explore sync-specs archive review fix orchestrate squash prune; do
-  if [ ! -f "$SKILLS/$d/SKILL.md" ]; then
-    report "missing skill $SKILLS/$d/SKILL.md"
-  elif ! grep -q "^name: $d\$" "$SKILLS/$d/SKILL.md"; then
-    report "$SKILLS/$d/SKILL.md 'name:' does not match its directory"
-  fi
+  [ -f "$SKILLS/$d/SKILL.md" ] || report "missing skill $SKILLS/$d/SKILL.md"
+done
+for f in "$SKILLS"/*/SKILL.md; do
+  d="$(basename "$(dirname "$f")")"
+  grep -q "^name: $d\$" "$f" || report "$f 'name:' does not match its directory"
 done
 if grep -rn 'name: dmx-\|/deimosx:dmx-' "$SKILLS" "$AGENTS"; then
   report "stale dmx- prefixed skill/agent name(s)"
 fi
 
 # 7. Plugin-model note present in every artifact that runs against the two-repo
-#    split (the vendored five, the pipeline skills, and the agent).
-expect_note "$SKILLS"/propose/SKILL.md "$SKILLS"/apply/SKILL.md \
-            "$SKILLS"/explore/SKILL.md "$SKILLS"/sync-specs/SKILL.md \
-            "$SKILLS"/archive/SKILL.md "$SKILLS"/review/SKILL.md \
-            "$SKILLS"/fix/SKILL.md "$SKILLS"/orchestrate/SKILL.md \
-            "$SKILLS"/squash/SKILL.md "$SKILLS"/prune/SKILL.md \
-            "$AGENTS"/code-simplifier.md "$AGENTS"/triage.md "$AGENTS"/fixer.md
+#    split — every skill and agent on disk (discovered, not listed, so a new
+#    artifact is covered automatically; exempt one here only with a reason).
+expect_note "$SKILLS"/*/SKILL.md "$AGENTS"/*.md
 
 # 8. House conventions live in config.yaml, not skill patches — and the old
 #    conventions reference must not resurrect.
@@ -163,6 +161,37 @@ fi
 grep -q 'Never touch git' "$AGENTS"/fixer.md \
   || report "fixer agent lost its never-touch-git rule"
 
+# 8e. The pipeline inherits the session model: no model pins on the leaf agents,
+#     and the reviewer fan-out carries no hardcoded model (Haiku for the two
+#     mechanical gather/summarize phases is the one deliberate downgrade).
+#     code-simplifier's `model: opus` is upstream's line and exempt.
+if grep -n '^model:' "$AGENTS"/triage.md "$AGENTS"/fixer.md; then
+  report "triage/fixer re-acquired a model pin — they inherit the session model"
+fi
+#     Match the whole model vocabulary, not just one alias: Haiku is the sole
+#     permitted mention, so anything else naming a model is a regression.
+if grep -niE 'sonnet|opus|claude-[a-z0-9]+-[0-9]|model: ' plugin/reference/review-fanout.md; then
+  report "review-fanout re-acquired a hardcoded reviewer model (only the two mechanical Haiku phases are exempt)"
+fi
+
+# 8ee. Plugin agents are spawned by their plugin-scoped ids. A bare name
+#      resolves only while it is unique across every enabled plugin, and
+#      `code-simplifier` collides with the marketplace plugin it was vendored
+#      from (see docs/claude-upstream/sub-agents.md, "Invoke subagents
+#      explicitly"). general-purpose is a built-in and stays bare.
+if grep -rnE 'subagent_type: "(code-simplifier|triage|fixer)"' "$SKILLS" "$AGENTS" plugin/reference; then
+  report "plugin agent spawned by bare name — use the plugin-scoped id (deimosx:<name>)"
+fi
+
+# 8f. Subagent-run workflows defer user questions instead of dead-prompting:
+#     AskUserQuestion is stripped inside subagents, so the spawn prompts in
+#     archive (sync handoff) and orchestrate (implementer) must carry the
+#     no-interactive-prompts defer line.
+grep -q 'no interactive prompt tools' "$SKILLS"/archive/SKILL.md \
+  || report "archive's sync agent prompt lost its no-interactive-prompts defer line"
+grep -q 'no interactive prompt tools' "$SKILLS"/orchestrate/SKILL.md \
+  || report "orchestrate's implementer prompt lost its no-interactive-prompts defer line"
+
 # --- Vendored marketplace artifacts (docs/vendored-plugins.md) ---
 
 # 9. Review is local self-review (writes dmx-review.json), not GitHub posting.
@@ -182,6 +211,32 @@ if grep -niE 'ES modules|React|arrow function' "$AGENTS"/code-simplifier.md; the
 fi
 grep -q 'final message MUST be the report' "$AGENTS"/code-simplifier.md \
   || report "code-simplifier lost its structured-return contract"
+
+# --- Upstream docs snapshot (docs/claude-upstream, bin/dmx-fetch-claude-docs) ---
+
+# 11. The fetch list is the spec for what stays current, asserted in BOTH
+#     directions. Forward: every upstream doc page this repo's authored prose
+#     cites (by code.claude.com URL or by snapshot path) must be in the fetch
+#     script's page list and present on disk — a claim citing an unfetched page
+#     goes stale unnoticed. Reverse: every listed page must be cited by
+#     something — an uncited page is snapshot nobody re-verifies on refresh,
+#     so it only adds diff noise to the one job this snapshot exists to do.
+CITED="$(grep -rhoE 'code\.claude\.com/docs/en/[a-z-]+|claude-upstream/[a-z-]+\.md' \
+  .claude/skills/dmx-plugin-review docs/*.md bin README.md 2>/dev/null \
+  | sed -E 's#.*/##; s#\.md$##' | sort -u)"
+for page in $CITED; do
+  grep -qE "^  $page\$" bin/dmx-fetch-claude-docs \
+    || report "'$page' is cited but not in bin/dmx-fetch-claude-docs's page list"
+  [ -f "docs/claude-upstream/$page.md" ] \
+    || report "'$page' is cited but has no snapshot at docs/claude-upstream/$page.md"
+done
+
+FETCHED="$(sed -n '/^DEFAULT_PAGES=(/,/^)/p' bin/dmx-fetch-claude-docs \
+  | sed -n 's/^  \([a-z-][a-z-]*\)$/\1/p')"
+for page in $FETCHED; do
+  printf '%s\n' "$CITED" | grep -qx "$page" \
+    || report "'$page' is fetched but no authored claim cites it — cite it or drop it from the page list"
+done
 
 if [ "$fail" -eq 0 ]; then
   echo "✔ vendoring invariants hold"

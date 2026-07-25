@@ -4,6 +4,7 @@ description: Squash all commits on the current deimos branch since a base (defau
 argument-hint: "[base]"
 disable-model-invocation: true
 allowed-tools:
+  - Bash(echo *)
   - Bash(git branch *)
   - Bash(git symbolic-ref *)
   - Bash(git rev-parse *)
@@ -26,10 +27,10 @@ Squashing rewrites the current branch's commit history, so it must not run on th
 
 ```!
 echo "current branch: $(git branch --show-current)"
-echo "default branch: $(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || echo main)"
+echo "default branch: $(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo main)"
 ```
 
-If those two lines are missing above (skill shell preprocessing disabled), run the same commands with the Bash tool **before anything else**.
+The default-branch line comes back either bare (`main`) or remote-qualified (`origin/main`) — read it as the branch name with any `origin/` prefix stripped. If those two lines are missing above (skill shell preprocessing disabled, or `disableSkillShellExecution` is set), run the same commands with the Bash tool **before anything else**.
 
 - If the current branch is **empty**, you are on a detached HEAD — **stop immediately** and tell the user to switch to a named branch first (`git switch <branch>`), then re-run `/deimosx:squash`.
 - If the current branch **is** the default branch, **stop immediately** — rewrite nothing, commit nothing — and tell the user to switch to a feature branch first (`git switch -c <feature-branch>`), then re-run. (This holds even when a non-default `<base>` argument was passed; step 2's base check alone would not catch it.)

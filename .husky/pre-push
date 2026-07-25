@@ -1,4 +1,5 @@
 # Full lint before anything leaves the machine, including the heavier
-# `claude plugin validate`. Each sub-check skips gracefully if its tool
-# (shellcheck, claude) is missing, failing only on real violations.
-pnpm lint
+# `claude plugin validate`. DMX_STRICT=1 makes a missing tool (shellcheck,
+# claude) fail closed here — pre-commit keeps the graceful skip so a fresh
+# clone can still commit, but nothing pushes on a vacuously green lint.
+DMX_STRICT=1 pnpm lint

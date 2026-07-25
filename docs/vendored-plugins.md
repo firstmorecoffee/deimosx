@@ -52,8 +52,18 @@ no longer applies to this artifact. What survives from the original, and what di
 
 ### code-simplifier agent
 
-- **Kept under its upstream name** (`name: code-simplifier`, as an agent, per its source form) — the plugin namespace
-  disambiguates, and the unmodified name keeps it diffable against the marketplace original.
+Upstream base: `anthropics/claude-plugins-official` @ `ceb9b72b4c4c` — the commit that last touched
+`plugins/code-simplifier/agents/code-simplifier.md` (2026-01-09; still that file's newest commit as of 2026-07-25). Its
+`model: opus` line is upstream's, not a local pin.
+
+- **Kept under its upstream name** (`name: code-simplifier`, as an agent, per its source form) — the unmodified name
+  keeps it diffable against the marketplace original. Because that name is also the upstream plugin's, callers spawn it
+  by its **plugin-scoped id** (`subagent_type: "deimosx:code-simplifier"`, in `orchestrate`'s simplify step): a bare
+  name resolves only while it is unique, so a deimos session that also enables the marketplace `code-simplifier` plugin
+  would otherwise make the spawn ambiguous. The same holds for the house `triage`/`fixer` leaves — see
+  `plugin/reference/triage-and-fix.md`. (`docs/claude-upstream/sub-agents.md`, "Invoke subagents explicitly".)
+- **Rewrote the frontmatter `description:`** to steer automatic delegation: quality cleanup only (no bug-hunting),
+  scoped to recent changes unless told otherwise. Upstream's one-liner gave the dispatcher too little to route on.
 - **Plugin-model note.** Added a "Where things live" note: the code to simplify is the current working tree (deimos);
   the deimosx plugin tree at `${CLAUDE_PLUGIN_ROOT}` holds only specs and tooling.
 - **De-JS-ified the standards.** The upstream agent hardcoded JS/TS/React conventions (ES modules, arrow functions,
@@ -65,8 +75,10 @@ no longer applies to this artifact. What survives from the original, and what di
 
 ## Re-applying after re-copying
 
-Re-copying now applies **only to the simplifier** (the review skill is a fork with no upstream to re-copy). If the
-upstream `code-simplifier` agent is re-copied, re-apply its changes above, then run `pnpm lint:vendoring` to confirm
-they hold; `bin/dmx-check-vendoring` is the authoritative list of what must hold (this doc explains why).
+Re-copying now applies **only to the simplifier** (the review skill is a fork with no upstream to re-copy). Never copy
+the upstream file over ours blindly — the local deltas above change behavior, and a blind copy silently reverts them.
+Instead: diff the new upstream revision against the recorded base commit above, apply that upstream diff on top of our
+file, update the recorded base commit, then run `pnpm lint:vendoring` to confirm the deltas hold;
+`bin/dmx-check-vendoring` is the authoritative list of what must hold (this doc explains why).
 
 Agent and skill `name:` changes only take effect after `/reload-plugins`.

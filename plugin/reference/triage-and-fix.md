@@ -13,6 +13,10 @@ decline the remedy. Two callers read this file and drive these steps themselves:
 return structured verdicts. Never invoke these steps via the Skill tool from inside a subagent, and never delegate the
 whole sequence into one (loop state — prior rounds, the cumulative ledger — belongs in the main transcript).
 
+Both are deimosx **plugin** agents, so address them by their plugin-scoped ids — `deimosx:triage`, `deimosx:fixer`. A
+bare name resolves only while it is unique across every enabled plugin, so the scoped form is what makes the spawn
+deterministic in a session that loads other plugins.
+
 **Where things live (deimosx plugin model):** the code being fixed IS the current working tree (the deimos checkout);
 the findings file is `${CLAUDE_PLUGIN_ROOT}/.claude/dmx-review.json` in the deimosx plugin tree. **Only the driver (you,
 in the main conversation) writes the findings file** — triage and the fixers never touch it; you merge their returned
@@ -28,7 +32,7 @@ You arrive here with the findings file freshly written by the review fan-out
 
 ## Step 1: Triage (the verdict) — a leaf subagent
 
-Spawn the **`triage`** agent (Agent tool, `subagent_type: "triage"`), handing it:
+Spawn the **`triage`** agent (Agent tool, `subagent_type: "deimosx:triage"`), handing it:
 
 - The findings-file path (`${CLAUDE_PLUGIN_ROOT}/.claude/dmx-review.json` expanded) — it reads the findings and the
   `history` array from there.
@@ -54,8 +58,8 @@ Triage routes **by judgment** — never ask it for, or gate on, a numeric confid
 
 ## Step 2: Spawn one fixer per cluster
 
-For each cluster in the plan, spawn the **`fixer`** agent (Agent tool, `subagent_type: "fixer"`), handing it that
-cluster's findings (full objects), `region`, `rationale`, and the diff scope. Spawning policy follows the
+For each cluster in the plan, spawn the **`fixer`** agent (Agent tool, `subagent_type: "deimosx:fixer"`), handing it
+that cluster's findings (full objects), `region`, `rationale`, and the diff scope. Spawning policy follows the
 disjoint-region guarantee:
 
 - **Disjoint clusters → parallel.** Clusters with non-overlapping regions can be spawned in parallel (one message,

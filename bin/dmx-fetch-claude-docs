@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Refresh the committed upstream Claude Code docs snapshot in docs/claude-upstream/.
+#
+# deimosx states platform behavior in a few places (the dmx-plugin-review
+# checklists, wiring comments in bin/dmx-install, the subagent notes in the
+# pipeline skills). Those claims rot silently as Claude Code evolves. This
+# script pulls the upstream pages those claims rest on; because the snapshot
+# is COMMITTED (unlike a scratch cache), `git diff docs/claude-upstream/`
+# after a fetch shows exactly what moved upstream since the claims were last
+# verified — re-check only the claims the diff touches, then update each
+# checklist's "verified against" header.
+#
+# The page list is the spec for what stays current, and dmx-check-vendoring
+# holds it to that in BOTH directions: every page an authored claim cites must
+# be listed here (or the claim goes stale unnoticed), and every page listed here
+# must be cited by something (or the snapshot accretes pages no claim rests on,
+# and every refresh diffs prose nobody re-verifies). Adding a page means adding
+# the claim that needs it. Adapted from a sibling project's fetch-docs script.
+#
+# Override the page list with: bin/dmx-fetch-claude-docs page-slug ...
+
+set -euo pipefail
+
+# Script lives at <repo-root>/bin, so `..` is the repo root.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+DEST="docs/claude-upstream"
+BASE="https://code.claude.com/docs/en"
+
+# Kept in sync with the pages cited by .claude/skills/dmx-plugin-review and
+# the wiring comments — enforced by dmx-check-vendoring's coverage check.
+DEFAULT_PAGES=(
+  skills
+  sub-agents
+  plugins-reference
+  hooks
+  hooks-guide
+  settings
+  permissions
+  model-config
+)
+
+if [ "$#" -gt 0 ]; then
+  PAGES=("$@")
+else
+  PAGES=("${DEFAULT_PAGES[@]}")
+fi
+
+mkdir -p "$DEST"
+
+echo "Fetching ${#PAGES[@]} pages into $DEST/"
+fail=0
+for page in "${PAGES[@]}"; do
+  url="$BASE/$page.md"
+  out="$DEST/$page.md"
+  if curl -sLfo "$out" "$url"; then
+    printf '  ok   %s (%s bytes)\n' "$page" "$(wc -c <"$out" | tr -d ' ')"
+  else
+    printf '  FAIL %s -- %s\n' "$page" "$url"
+    rm -f "$out"
+    fail=$((fail + 1))
+  fi
+done
+
+if [ "$fail" -gt 0 ]; then
+  echo "$fail page(s) failed" >&2
+  exit 1
+fi
+
+echo "Done. Run \`git diff $DEST/\` to see what moved upstream, re-verify the"
+echo "claims the diff touches, then update the checklists' verified-against headers."

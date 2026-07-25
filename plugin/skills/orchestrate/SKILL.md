@@ -48,7 +48,7 @@ This skill stamps checkpoint commits in the deimos repo, so it must not run on `
 4. **For each chunk: implement, checkpoint, repair.**
 
    a. **Implement (subagent).** Use the **Agent tool** (`subagent_type: "general-purpose"`) with a prompt like:
-      > "Use the Skill tool to invoke deimosx:apply for change '<name>'. Implement ONLY these tasks: <list the chunk's subtask IDs and text verbatim>. Mark each `- [ ]` → `- [x]` in tasks.md as you complete it. Do not start, modify, or check off any task outside this list. When done, briefly report which tasks you completed and which files you changed in which repo."
+      > "Use the Skill tool to invoke deimosx:apply for change '<name>'. Implement ONLY these tasks: <list the chunk's subtask IDs and text verbatim>. Mark each `- [ ]` → `- [x]` in tasks.md as you complete it. Do not start, modify, or check off any task outside this list. You run as a subagent with no interactive prompt tools — if the apply workflow says to ask the user, stop and return the question in your report instead. When done, briefly report which tasks you completed and which files you changed in which repo."
 
       This reuses **apply** unchanged, scoped to the chunk.
 
@@ -64,7 +64,7 @@ This skill stamps checkpoint commits in the deimos repo, so it must not run on `
 
    d. **Advance** to the next chunk.
 
-5. **Simplify, then one final repair loop.** After all chunks, dispatch the **code-simplifier** agent over the whole branch to refine the change as a coherent whole — it can consolidate abstractions that span chunks, which per-chunk work can't see. Use the **Agent tool** with `subagent_type: "code-simplifier"` and a prompt like:
+5. **Simplify, then one final repair loop.** After all chunks, dispatch the **code-simplifier** agent over the whole branch to refine the change as a coherent whole — it can consolidate abstractions that span chunks, which per-chunk work can't see. Use the **Agent tool** with `subagent_type: "deimosx:code-simplifier"` (the plugin-scoped id — the bare name collides with the marketplace `code-simplifier` plugin this agent was vendored from) and a prompt like:
    > "Simplify and refine the code changed on the current branch relative to main (`git diff main...HEAD`) — the whole change, not a single file. Preserve all functionality; follow the deimos CLAUDE.md and match the conventions already in the surrounding code. Report which files you refined and a one-line note on each significant change."
 
    Checkpoint its edits (`"deimosx: checkpoint — simplifier pass"`), then run **one more repair loop** (step 4c) over the whole branch. The simplifier is behavior-preserving by contract but not by guarantee — this final loop is what vets its edits, so never skip it and never simplify after the last review.

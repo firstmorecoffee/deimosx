@@ -4,6 +4,10 @@ House checklist for auditing an agent definition (`agents/*.md`). Distilled from
 subagents guidance. Apply directly; defer to the **claude-code-guide** agent and the live docs index
 at <https://code.claude.com/llms.txt> for anything newer or subtler.
 
+> **Verified against Claude Code v2.1.220, 2026-07-25.** Sources: `docs/claude-upstream/sub-agents.md`,
+> `docs/claude-upstream/model-config.md`. To refresh: run `bin/dmx-fetch-claude-docs`, check
+> `git diff docs/claude-upstream/`, re-verify the claims the diff touches, update this line.
+
 ## Frontmatter
 
 - **`name`** (required) — lowercase, numbers, hyphens.
@@ -44,9 +48,11 @@ are not "mechanical classification"; those warrant Sonnet.)
 
 ## Nesting and the fan-out house rule
 
-- Nested subagent spawns are supported (Claude Code v2.1.172+, depth-capped at 5), but the house
-  rule keeps fan-out loops in the **main conversation by choice** — loop state and ledgers belong
-  in the main transcript. A **leaf** agent (triage, fixer, the prune agent) should declare a
+- Nested subagent spawns are **off by default**: the Agent tool is withheld from every subagent
+  unless `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is set to the number of layers allowed below the
+  main conversation (in a fork the tool stays listed but errors while nesting is off). The house
+  rule doesn't lean on that knob — fan-out loops stay in the **main conversation by choice**: loop
+  state and ledgers belong in the main transcript. A **leaf** agent (triage, fixer, the prune agent) should declare a
   `tools:` list without the Agent tool and state that it spawns nothing; flag a leaf whose body
   expects to fan out. (See the skills checklist's fan-out section — it governs how orchestrators
   compose fan-out work.)
