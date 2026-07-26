@@ -18,10 +18,24 @@ the inverse of the overlay's:
   - `${CLAUDE_PLUGIN_ROOT}/docs/<file>`
   - `${CLAUDE_PLUGIN_ROOT}/openspec/specs/<capability>/spec.md`
   - `${CLAUDE_PLUGIN_ROOT}/bin/<tool>`
+  - `${CLAUDE_PLUGIN_ROOT}/reference/<file>` — prose shared across skills
 
-  Do **not** hardcode `.claude/skills/deimosx/…` in plugin artifacts. That mount
-  path is the overlay's concern (where the variable can't be used); inside the
-  plugin the variable is the portable, correct form.
+  Within the plugin, pick the variable by ownership: `${CLAUDE_SKILL_DIR}` for a
+  skill's **own** bundled files (its `references/` dir), and
+  `${CLAUDE_PLUGIN_ROOT}/reference/…` for cross-skill shared prose (the
+  singular/plural split is deliberate: suite-level `reference/`, per-skill
+  `references/`).
+
+  Do **not** hardcode `.claude/skills/deimosx/…` in plugin **artifacts**. That
+  mount path is the overlay's concern (where the variable can't be used); inside
+  the plugin the variable is the portable, correct form.
+
+- **Exception — data the CLI injects as plain text.** `plugin/openspec/config.yaml`
+  is not a plugin artifact: the OpenSpec CLI reads it and injects its `context`
+  and `rules` into a prompt at run time, so `${CLAUDE_PLUGIN_ROOT}` is **inert**
+  there, exactly as in `overlay/`. Reference deimosx files from config.yaml by
+  their mount path (`.claude/skills/deimosx/docs/decks/…`) — the overlay rule,
+  not the plugin rule, governs it.
 
 - **The user's deimos source is working-dir-relative.** Skills run against the
   directory Claude was launched in (the deimos checkout), so reference deimos

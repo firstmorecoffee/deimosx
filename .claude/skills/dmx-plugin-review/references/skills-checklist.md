@@ -9,8 +9,9 @@ defer to the **claude-code-guide** agent and the live docs index at <https://cod
 
 - **`name`** — lowercase, numbers, hyphens only; max 64 chars. **No XML tags.** Must not contain the
   reserved words `anthropic` or `claude`. The directory name should match `name:` (a skill in
-  `skills/dmx-foo/` should have `name: dmx-foo`). The command typed is derived from location, not
-  `name` — for a plugin skill it's `/<plugin>:<dir>`.
+  `skills/foo/` should have `name: foo`). The command typed is derived from location, not
+  `name` — for a plugin skill it's `/<plugin>:<dir>`, so plugin skill dirs stay unprefixed and the
+  plugin namespace disambiguates (`/deimosx:propose`, not `/deimosx:dmx-propose`).
 - **`description`** — front-load the key use case and say *when* to trigger (capabilities + when to
   use / when not). Hard limit 1,024 chars. **No XML tags. No templated paths or env vars**
   (`${CLAUDE_PLUGIN_ROOT}/...`) — the description is always-in-context routing text; paths belong in
@@ -23,10 +24,13 @@ defer to the **claude-code-guide** agent and the live docs index at <https://cod
 - Unrecognized frontmatter keys (e.g. vendored `license`, `compatibility`, `metadata`) are ignored by
   Claude Code and don't hurt, but each should still earn its place — "challenge each token." Two
   caveats: (1) a key that is *referenced elsewhere* is load-bearing and must be kept — e.g.
-  `metadata.generatedBy` records the OpenSpec version and `docs/openspec-skills.md` points at it, so
+  `metadata.generatedBy` records the OpenSpec version and both `docs/openspec.md` and
+  `bin/dmx-check-vendoring` (which asserts it matches the package.json pin) point at it, so
   it stays. (2) A value that is *no longer true* is an accuracy bug, not just noise — e.g. a
-  `compatibility: Requires openspec CLI.` string when the CLI is reached through a bundled wrapper
-  instead. Drop the untrue value; keep the referenced provenance.
+  `compatibility:` string describing a dependency the repo no longer satisfies as stated. Fix or
+  drop the untrue value; keep the referenced provenance. (The vendored five's
+  `compatibility: Requires openspec CLI.` is accurate today — the bundled wrapper on the Bash PATH
+  IS the openspec CLI — and is kept verbatim for upstream diffability.)
 - **`context: fork` + `disable-model-invocation: true` are incompatible** — flag if both present.
 
 ## Body — altitude and structure
@@ -44,18 +48,20 @@ defer to the **claude-code-guide** agent and the live docs index at <https://cod
 
 ## Fan-out skills and orchestrator composition (critical)
 
-- A **fan-out skill** spawns its own subagents (Agent/Task calls inside the skill). **Subagents
-  cannot spawn subagents** — so a fan-out skill cannot run inside a `context: fork` subagent, and an
-  orchestrator must NOT invoke a fan-out sub-skill by telling a `general-purpose` subagent to "use
-  the Skill tool to invoke <fan-out-skill>": the inner fan-out has nowhere to run.
-- **Flag** any skill/agent prompt that delegates a *fan-out* skill into a subagent. The correct
-  pattern (orchestrator-owns-the-fan-out): the orchestrator reads the fan-out sub-skill's SKILL.md as
-  a shared reference and runs the spawn loop itself in the main conversation. Leaf sub-steps (no
-  fan-out of their own) MAY be delegated to an Agent-tool subagent — that returns a clean tool result
-  with no framing drift.
+- A **fan-out skill** spawns its own subagents (Agent/Task calls inside the skill). Nested subagent
+  spawns are supported (Claude Code v2.1.172+, depth-capped at 5), but the house rule keeps
+  fan-outs in the **main conversation by choice**: loop state (prior rounds, cumulative ledgers,
+  recovery decisions) belongs in the main transcript, and Skill-tool invocation from inside a
+  subagent displaces the orchestrator's framing.
+- **Flag** any skill/agent prompt that delegates a *fan-out* skill into a subagent (e.g. telling a
+  `general-purpose` subagent to "use the Skill tool to invoke <fan-out-skill>"). The correct
+  pattern (orchestrator-owns-the-fan-out): the orchestrator reads the fan-out mechanics from the
+  shared reference (`plugin/reference/*.md`) and runs the spawn loop itself in the main
+  conversation. Leaf sub-steps (no fan-out of their own) MAY be delegated to an Agent-tool subagent
+  — that returns a clean tool result with no framing drift.
 - To tell them apart: a sub-skill is fan-out if its own body launches parallel/sequential agents
-  (e.g. dmx-review launches several parallel reviewers + scorers). It's a leaf if it just reads/edits
-  files in one context (e.g. dmx-sync, dmx-apply, dmx-fix).
+  (e.g. the review skill launches several parallel reviewers). It's a leaf if it just reads/edits
+  files in one context (e.g. sync-specs, apply).
 
 ## Common findings to raise
 

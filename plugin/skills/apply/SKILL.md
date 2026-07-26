@@ -1,21 +1,23 @@
 ---
-name: dmx-apply
+name: apply
 description: Implement tasks from an OpenSpec change. Use when the user wants to start implementing, continue implementation, or work through tasks.
+argument-hint: "[change-name]"
+allowed-tools: Bash(openspec list *) Bash(openspec status *) Bash(openspec instructions *)
+license: MIT
+compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  generatedBy: "1.3.1"
+  generatedBy: "1.4.1"
 ---
 
 Implement tasks from an OpenSpec change.
 
 **Where things live (deimosx plugin model)**
 
-This skill ships in the **deimosx plugin**; Claude is launched from inside the **deimos checkout**, so the deimos source code IS the current working tree (read and write it with ordinary relative paths like `src/...`, and `git` runs against it directly). The OpenSpec specs and artifacts live in the deimosx plugin, reached via `${CLAUDE_PLUGIN_ROOT}` — i.e. `${CLAUDE_PLUGIN_ROOT}/openspec/...`. When a task says to implement code, those edits land in the current tree (deimos); the `openspec/` artifacts (proposal, design, tasks, specs) live under `${CLAUDE_PLUGIN_ROOT}/openspec/` and are the only files you edit there.
+This skill ships in the **deimosx plugin**; Claude is launched from inside the **deimos checkout**, so the deimos source code IS the current working tree (read and write it with ordinary relative paths like `src/...`, and `git` runs against it directly). The OpenSpec artifacts live in the plugin tree at the absolute paths the CLI reports (`planningHome`, `contextFiles`) and are the only files you edit there.
 
-This means a single change spans two git repos: spec/artifact edits in the deimosx plugin tree (`${CLAUDE_PLUGIN_ROOT}`), code edits in the current deimos tree. When you summarize, note which files changed in which repo so they can be committed separately.
-
-If implementation reveals a design issue and you revise a capability spec (`spec.md`), follow the house conventions in `${CLAUDE_PLUGIN_ROOT}/skills/dmx-propose/references/openspec-conventions.md` — keep specs intent-level and descriptive, don't let implementation details leak in.
+This means a single change spans two git repos: spec/artifact edits in the deimosx plugin tree, code edits in the current deimos tree. When you summarize, note which files changed in which repo so they can be committed separately.
 
 **Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
@@ -26,22 +28,23 @@ If implementation reveals a design issue and you revise a capability spec (`spec
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run `dmx-openspec list --json` to get available changes and use the **AskUserQuestion tool** to let the user select
+   - If ambiguous, run `openspec list --json` to get available changes and use the **AskUserQuestion tool** to let the user select
 
    Always announce: "Using change: <name>" and how to override (e.g., `/deimosx:apply <other>`).
 
 2. **Check status to understand the schema**
    ```bash
-   dmx-openspec status --change "<name>" --json
+   openspec status --change "<name>" --json
    ```
    Parse the JSON to understand:
    - `schemaName`: The workflow being used (e.g., "spec-driven")
+   - `planningHome`, `changeRoot`, and `actionContext`: planning scope and edit constraints
    - Which artifact contains the tasks (typically "tasks" for spec-driven, check status for others)
 
 3. **Get apply instructions**
 
    ```bash
-   dmx-openspec instructions apply --change "<name>" --json
+   openspec instructions apply --change "<name>" --json
    ```
 
    This returns:
@@ -54,6 +57,8 @@ If implementation reveals a design issue and you revise a capability spec (`spec
    - If `state: "blocked"` (missing artifacts): show message, suggest generating the missing artifacts with `/deimosx:propose`
    - If `state: "all_done"`: congratulate, suggest archive
    - Otherwise: proceed to implementation
+
+   **Workspace guard:** If status JSON reports `actionContext.mode: "workspace-planning"` and `allowedEditRoots` is empty, explain that full workspace apply is not supported in this slice. Treat linked repos and folders as read-only context, ask the user to select an affected area through an explicit implementation workflow, and STOP before editing files.
 
 4. **Read context files**
 
@@ -74,7 +79,7 @@ If implementation reveals a design issue and you revise a capability spec (`spec
 
    For each pending task:
    - Show which task is being worked on
-   - Make the code changes required (deimos code edits go in the current working tree; only OpenSpec artifacts are edited under `${CLAUDE_PLUGIN_ROOT}/openspec/`)
+   - Make the code changes required
    - Keep changes minimal and focused
    - Mark task complete in the tasks file: `- [ ]` → `- [x]`
    - Continue to next task
@@ -153,8 +158,6 @@ What would you like to do?
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
 - Use contextFiles from CLI output, don't assume specific file names
-- Code edits land in the current deimos tree; never write deimos source files into the deimosx plugin tree (`${CLAUDE_PLUGIN_ROOT}`)
-- Use the `dmx-openspec` command (the plugin's bundled wrapper, on the Bash tool PATH), not bare `openspec`; the wrapper resolves the CLI and the `openspec/` project dir from its own location, so it works regardless of the current working directory
 
 **Fluid Workflow Integration**
 

@@ -1,8 +1,17 @@
 ---
-name: dmx-squash
+name: squash
 description: Squash all commits on the current deimos branch since a base (default main) into a single commit with a strong, idiomatic commit message. Use before opening or tidying a PR. Rewrites history, so user-invoked only.
 argument-hint: "[base]"
 disable-model-invocation: true
+allowed-tools:
+  - Bash(git branch *)
+  - Bash(git symbolic-ref *)
+  - Bash(git rev-parse *)
+  - Bash(git log *)
+  - Bash(git status *)
+  - Bash(git diff *)
+  - Bash(git reset --soft *)
+  - Bash(git commit *)
 ---
 
 Squash every commit on the current branch since `<base>` into one commit with a well-crafted, idiomatic commit message synthesized from the diff and the original commit messages.
@@ -10,6 +19,20 @@ Squash every commit on the current branch since `<base>` into one commit with a 
 **Where things live (deimosx plugin model):** this skill ships in the deimosx plugin; Claude is launched from inside the **deimos checkout** (GitHub `deimoscontrols/deimos`), so the code IS the current working tree. All `git` commands below run against the current tree (plain `git …`, no `-C`).
 
 **Base:** use `$1` if provided, otherwise `main`. This is a local history rewrite only — it does NOT push. Tell the user to force-push themselves when ready.
+
+## Guard: refuse on the default branch or a detached HEAD
+
+Squashing rewrites the current branch's commit history, so it must not run on the repository's default branch. Branch state at invocation:
+
+```!
+echo "current branch: $(git branch --show-current)"
+echo "default branch: $(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || echo main)"
+```
+
+If those two lines are missing above (skill shell preprocessing disabled), run the same commands with the Bash tool **before anything else**.
+
+- If the current branch is **empty**, you are on a detached HEAD — **stop immediately** and tell the user to switch to a named branch first (`git switch <branch>`), then re-run `/deimosx:squash`.
+- If the current branch **is** the default branch, **stop immediately** — rewrite nothing, commit nothing — and tell the user to switch to a feature branch first (`git switch -c <feature-branch>`), then re-run. (This holds even when a non-default `<base>` argument was passed; step 2's base check alone would not catch it.)
 
 Follow these steps precisely:
 

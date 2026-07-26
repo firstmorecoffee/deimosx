@@ -9,6 +9,11 @@
 #
 # This makes the wrapper invokable from any cwd — including deimos clones
 # and other directories where node_modules is not present.
+#
+# Deliberately named `openspec`: the plugin's bin/ lands on the Bash tool's
+# PATH, so the vendored skills call the CLI verbatim (upstream-diffable) and
+# this wrapper shadows any globally installed openspec while the plugin is
+# loaded.
 
 set -euo pipefail
 

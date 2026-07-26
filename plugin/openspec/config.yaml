@@ -1,5 +1,26 @@
 schema: spec-driven
+
+# Project context — shown to the AI when creating OpenSpec artifacts.
 context: |
   Deimos: a real-time data acquisition and control system.
   Rust core with Python bindings (via PyO3/maturin).
   Hardware peripherals communicate over UDP; HOOTL mode for testing without hardware.
+  OpenSpec artifacts live in the deimosx plugin tree (the planning home the CLI
+  resolves); the deimos code is the working tree Claude is launched from. The two
+  are separate git repos and commit separately.
+
+# Per-artifact rules — deimos's house conventions, injected by
+# `openspec instructions <artifact> --json`. Tune conventions HERE, not in the
+# vendored skills: this file survives regeneration; skill patches don't.
+rules:
+  proposal:
+    - "Weigh the proposal's direction against the project's stated design values (.claude/rules/design-values.md in the deimos session); flag conflicts with a stated contract before drafting."
+  tasks:
+    - "Size top-level task sections as independently-implementable units: each numbered section reads as one coherent, focused piece of work that could be implemented on its own. Prefer splitting a section in two when its subtasks span clearly unrelated files or concerns, rather than packing everything into one sprawling section."
+  specs:
+    - "Specs capture intent, not implementation: articulate the high-level invariants of a capability — what must hold for the system to be itself — not how the code currently achieves them. The test of a good spec line is whether it still holds after a behavior-preserving refactor. No file paths, line numbers, internal type/enum/method names, or Rust-syntax fragments in requirement prose."
+    - "Exception to the no-identifiers rule: wire-format names and dispatcher API names that downstream consumers bind to ARE the contract. Keep ctrl.cycle_time_margin_ns, timestamp, system_time, Schema, Row, and the controller lifecycle stage names Disconnected, Binding, Configuring, Operating. Wire-format packet pair names (Binding, Configuring, OperatingRoundtrip) refer to the on-the-wire request/response framing for a stage — OperatingRoundtrip is a packet pair name, not a stage name; the stage itself is Operating. These are operator-visible identifiers, not internal Rust types."
+    - "Every MUST/SHALL is a statement of intent traceable to a maintainer source: a talk under .claude/skills/deimosx/docs/decks/, a published doc under .claude/skills/deimosx/docs/, or a .claude/rules/<subsystem>.md rule naming the assertion as a project contract. The spec body stands on its own — no inline Reference: citations, no (see X) parentheticals. An untraceable MUST gets downgraded to descriptive language ('typically', 'the implementation does X') or dropped."
+    - "Scenarios add detail, not restatement: a scenario earns its place with a concrete illustration, a measurable threshold, a non-obvious failure mode, or a borderline case. A scenario that just paraphrases the requirement in WHEN/THEN form is noise — delete it."
+    - "Fold known scope-limits into the requirement's prose (e.g. 'this cannot be verified from the host side'); never introduce inline REVIEW:/FOLLOW-ON: markers."
+    - "Specs describe what's true today; forward-looking 'could improve this' notes go to BACKLOG.md next to the specs tree, never inline. Each BACKLOG entry stands alone with no cross-reference back to the spec: short title, **Today:**, **Direction:**, **Refs:** lines. Validity bar: the spec accurately describes current behavior, and the direction is consistent with the project's stated design values — if the direction contradicts a stated contract, drop it rather than log it."

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "deimosx",
-  "description": "Personal OpenSpec + workflow tooling for working on deimos: propose/apply/review/sync/archive changes, explore the codebase, and squash branch history. Skills read deimos source from the directory Claude is launched in and OpenSpec artifacts from the plugin via ${CLAUDE_PLUGIN_ROOT}.",
-  "version": "0.1.0",
+  "description": "Personal OpenSpec + workflow tooling for working on deimos: propose/apply/sync-specs/archive changes, explore the codebase, self-review and fix a branch diff, orchestrate a change end-to-end, prune bloated specs, and squash branch history. Skills read deimos source from the directory Claude is launched in and OpenSpec artifacts from the plugin via ${CLAUDE_PLUGIN_ROOT}.",
+  "version": "0.3.0",
   "author": { "name": "Jon Bass", "email": "jon@jonbass.me" }
 }
