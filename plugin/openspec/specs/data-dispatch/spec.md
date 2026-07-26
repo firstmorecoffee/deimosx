@@ -51,12 +51,17 @@ A dispatcher's category is fixed by its kind and MUST be documented alongside it
 
 At the end of a run the controller SHALL call terminate on each dispatcher. Terminate MUST close the dispatcher's input channel so that any background worker drains buffered data to its sink, and MUST reset internal state so the dispatcher is reusable for a subsequent init.
 
-Flush semantics differ by sink: the CSV dispatcher joins its worker synchronously before terminate returns, while the time-series-database and latest-value dispatchers close their input channels and rely on workers finishing asynchronously when their handles are dropped.
+Flush semantics differ by sink: the CSV dispatcher joins its writer thread synchronously before terminate returns, so all consumed rows are on disk when terminate returns and a writer-thread panic surfaces as a terminate error; the time-series-database and latest-value dispatchers close their input channels and rely on workers finishing asynchronously when their handles are dropped.
 
 #### Scenario: CSV file closed on run end and re-init opens fresh file
 
 - **WHEN** a run finishes with a CSV dispatcher attached and the dispatcher is re-initialized for a new run
 - **THEN** terminate MUST flush and close the underlying file before returning, and the subsequent init MUST open a fresh file rather than appending to the closed one
+
+#### Scenario: CSV data readable immediately after terminate
+
+- **WHEN** a caller reads the CSV file immediately after terminate returns
+- **THEN** the file MUST already contain every consumed row, with no writer thread still flushing in the background
 
 ### Requirement: CSV provides a filesystem-backed data path independent of the network
 

@@ -10,10 +10,16 @@ project's positioning as stated in its public talks (archived at
 
 ## What the project says no to (and what to do instead)
 
-- **Don't add per-unit calibration files or per-unit configuration.** Use
-  precision components and propagation of uncertainty; tests *confirm*
-  accuracy, they don't correct for it. Calibrations-as-a-process are an
-  explicit anti-goal.
+- **Don't make calibration something the user manages.** Since 0.18.0 the
+  project ships per-unit calibration — but as zero-config infrastructure:
+  records are addressed by model + serial, published in an open-access
+  database on the project site, and resolved automatically by the controller
+  at peripheral registration (local cache → configured stores → public host,
+  with defaults as fallback). What remains an anti-goal is calibration as a
+  user-carried process: hand-managed cal files, per-unit config the user must
+  set, or corrections the user must apply. Published specs state performance
+  *including* applied calibrations. (The archived decks predate this and
+  still say "no calibrations" — the repo and website are canonical.)
 - **Don't add hardware configuration knobs the user has to set.** Channels
   exist or they don't; firmware filters adapt to the chosen data rate
   automatically. If a feature requires the user to set a flag to make
@@ -31,7 +37,8 @@ project's positioning as stated in its public talks (archived at
   hardware is a stated capability — see `.claude/skills/deimosx/docs/signal-pipeline.md#time-synchronization`.
 - **Don't reach for "we'll add a config option" as a way to resolve a design
   tradeoff.** The deck's repeated rhetorical move is to remove the choice
-  entirely (no calibrations, no config, no modes) rather than expose it.
+  entirely (no config, no modes, no user-managed calibration) rather than
+  expose it.
 
 ## Non-negotiables already covered in repo docs
 
@@ -56,6 +63,11 @@ similar calls, and matching the precedent is easier than re-litigating.
   though the bridge is faster. → `.claude/skills/deimosx/docs/hardware.md` ("RTD frontend").
 - **Less hardware modularity for simpler integration** — Base + Frontend pair,
   no backplane. → `.claude/skills/deimosx/docs/hardware.md`.
+- **Per-unit calibration accepted, but only as zero-config infrastructure**
+  (0.18.0, June 2026) — a reversal of a stated "no", done by keeping the
+  underlying value (nothing for the user to set) while dropping the surface
+  rule. Precedent for how a "no" gets revisited: preserve the value, not the
+  slogan.
 
 ## When this conflicts with "just ship it"
 
