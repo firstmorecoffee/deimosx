@@ -27,11 +27,6 @@ The controller SHALL provide all calc inputs and outputs as indices into a singl
 
 Each calc SHALL expose a map from its local input names to fully-qualified source names, and SHALL support re-routing an input to a different source by name before init. Source names are resolved to tape indices exactly once, at init. Re-routing after init is not supported: the stored name is mutated unconditionally, the resolved tape index is NOT updated, no error is returned, and the calc continues reading from the originally resolved index.
 
-#### Scenario: Input re-routed before run start takes effect at init
-
-- **WHEN** a user re-routes a calc input to a new fully-qualified source before the run starts
-- **THEN** the orchestrator SHALL resolve the new source to its tape index at init and the calc MUST consume that value each cycle
-
 #### Scenario: Unresolvable source fails init fast
 
 - **WHEN** an input map references a source name no other entity produces
@@ -52,11 +47,6 @@ Each calc SHALL expose, per output, an optional engineering-unit label. The unit
 
 Built-in calcs that produce a fixed unit (e.g., RTD and K-type thermocouple readouts producing kelvins) SHALL declare it. Calcs with a configurable unit (affine transforms, polynomial, sine generator, constant) SHALL accept an optional unit at construction. Passthrough-inheritance calcs (Butterworth filter, PID) SHALL declare no unit — the appropriate unit is the unit of the input channel they consume.
 
-#### Scenario: Unit declaration reaches dispatchers as parallel metadata
-
-- **WHEN** a run starts with calcs whose outputs declare units
-- **THEN** dispatchers MUST receive a channel-units sequence parallel to channel-names during initialization, each entry set to the producing calc's declared unit (or absent for metric channels, peripheral channels, and passthrough calcs)
-
 #### Scenario: Third-party plugin without explicit unit declaration
 
 - **WHEN** an external calc implementation does not declare output units
@@ -66,10 +56,21 @@ Built-in calcs that produce a fixed unit (e.g., RTD and K-type thermocouple read
 
 The built-in calc set SHALL include, at minimum: Affine, InverseAffine, Constant, Sin, Polynomial, Butter2, Pid, RtdPt100, TcKtype, and SequenceMachine. These MUST be usable without additional dependencies, covering common sensor linearization (RTD, K-type thermocouple), filtering, closed-loop control, and sequencing needs out of the box.
 
+The K-type thermocouple conversion SHALL use the ITS-90 polynomial fits, applying cold-junction correction by converting the cold-junction temperature to its equivalent thermocouple voltage, adding that to the sensed voltage, and converting the sum back to a hot-junction temperature. The forward (temperature-to-voltage) and inverse conversions SHALL also be available as plain functions, as SHALL the Pt100 resistance-to-temperature conversion and its inverse.
+
 #### Scenario: Common sensor linearization available without custom code
 
 - **WHEN** a user wires up an RTD or K-type thermocouple channel
 - **THEN** a built-in calc MUST be available to convert the raw electrical reading to temperature without the user writing a custom calc
+
+### Requirement: Standard peripheral conversion chains run as ordinary calcs
+
+A peripheral's standard calc set SHALL be built from ordinary calcs chained through the tape: conversion from raw ADC voltage to sensed voltage is one discrete calc, calibration application (from the peripheral's calibration record) is another, and engineering-unit conversion (current, resistance, temperature) consumes the calibrated value downstream. Intermediate values are tape channels like any other calc output, addressable by name for re-routing or recording.
+
+#### Scenario: Calibrated conversion chain on the tape
+
+- **WHEN** a peripheral with a calibration record contributes its standard calcs
+- **THEN** the ADC-voltage-to-sensed-voltage conversion and the calibration application MUST each evaluate as separate calcs, and the calibrated sensed voltage MUST feed the downstream engineering-unit calcs
 
 ### Requirement: Calcs reset between runs
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the `Peripheral` trait surface: stable identity, named input/output fields, per-lifecycle-stage wire-format contracts, serializable trait objects, plugin registration, and the HOOTL parity requirement that any real peripheral can also be simulated in-process.
+Defines the `Peripheral` trait surface: stable identity, named input/output fields, per-lifecycle-stage wire-format contracts, serializable trait objects, plugin registration, calibration identity and record resolution, and the HOOTL parity requirement that any real peripheral can also be simulated in-process.
 
 ## Requirements
 ### Requirement: Peripheral identity is unique and stable across a run
@@ -49,26 +49,41 @@ A peripheral value SHALL be serializable and deserializable as a tagged trait ob
 
 ### Requirement: Peripheral ships a standard calc set for its outputs
 
-A peripheral SHALL provide a default set of calcs that convert its raw outputs into usable engineering units (for example, raw ADC counts → volts, or raw thermocouple voltage → temperature).
+A peripheral SHALL provide a default set of calcs that convert its raw outputs into usable engineering units (for example, raw ADC counts → volts, or raw thermocouple voltage → temperature). Producing the standard calc set SHALL take serialized calibration data for the unit and apply it in the conversion chain; unparseable calibration data MUST produce an error, not silently uncalibrated calcs.
 
 #### Scenario: User adds a peripheral without writing calcs
 
 - **WHEN** a user constructs a controller with a peripheral and supplies no custom calcs
 - **THEN** the peripheral SHALL contribute its default calc set so engineering-unit channels appear on the tape
 
+### Requirement: Peripheral exposes a calibration identity and default calibration
+
+A peripheral SHALL expose a kind name unique among peripheral implementations and a record slug combining kind and serial number, used to locate per-unit records such as calibrations. A peripheral SHALL provide default (identity) calibration data so it can produce standard calcs before any real calibration record exists.
+
+#### Scenario: Calibration lookup key
+
+- **WHEN** a calibration record is looked up for a unit
+- **THEN** the lookup SHALL be keyed by the peripheral's slug, derived from its kind and serial number
+
+### Requirement: Calibration records resolve locally first, then from the public record host
+
+Calibration lookup for a slug SHALL check a user-local record cache, then any caller-provided local stores in order, then — unless offline-only operation is requested — the public Deimos records host. A record fetched remotely SHALL be written back to the user-local cache so later lookups resolve offline. Remote transport failures (DNS, timeout, connection) SHALL be treated as a miss, not an error. Slugs MUST be validated as safe relative path segments before use in paths or URLs.
+
+Every calibration record SHALL carry the shared record core defined by the calibration capability, parseable even when the peripheral-specific payload is unknown to the current software.
+
+#### Scenario: Offline run after one successful fetch
+
+- **WHEN** a calibration record was previously fetched from the public host and the same slug is looked up again without network access
+- **THEN** the cached record SHALL be returned from the user-local cache
+
 ### Requirement: Binding responses resolve to a concrete peripheral type
 
-When the controller receives a binding response, it SHALL produce a concrete peripheral instance based on the reported model number. An optional plugin map MAY override built-in model resolution. An unrecognized model with no matching plugin MUST return an error identifying the unrecognized model number.
+When the controller receives a binding response, it SHALL produce a concrete peripheral instance based on the reported model number. An optional plugin map MAY override built-in model resolution; a plugin function receives the reported peripheral id (model number and serial number) and returns the peripheral instance. An unrecognized model with no matching plugin MUST return an error identifying the unrecognized model number.
 
 #### Scenario: Plugin overrides a built-in model resolution
 
 - **WHEN** a plugin map contains the model number reported by a peripheral
 - **THEN** the controller MUST invoke the plugin and use its returned peripheral instead of the built-in resolution for that model
-
-#### Scenario: Unknown model number with no plugin
-
-- **WHEN** a peripheral binds with a model number not present in the built-in set and no plugin is registered
-- **THEN** binding MUST fail with an error identifying the unrecognized model number
 
 ### Requirement: HOOTL is a first-class peripheral implementation
 

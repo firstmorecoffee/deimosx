@@ -56,12 +56,15 @@ deimosx keeps its tooling in a separate repo from deimos and projects the releva
 ~/Code/
 ├── deimos/      the real project — you launch Claude here; never modified by deimosx.
 └── deimosx/     this repo.
-    ├── plugin/     the Claude Code plugin, mounted at deimos/.claude/skills/deimosx
-    │                 (skills/, agents/, reference/ — shared cross-skill prose —, openspec/, docs/, bin/)
-    ├── overlay/    projected into deimos as git-excluded symlinks:
-    ├── bin/        dev tooling, run at the repo root: dmx-install (setup), dmx-check-* (lint)
-    ├── docs/       contributor notes: how the skills and plugins are vendored
-    └── .claude/    deimosx's own Claude config (settings + the dmx-plugin-review skill)
+    ├── plugin/     the Claude Code plugin, mounted at deimos/.claude/skills/deimosx:
+    │                 skills/, agents/, reference/ (shared cross-skill prose), openspec/ (specs and
+    │                 changes), docs/ (deimos domain notes), bin/ (the openspec CLI wrapper)
+    ├── overlay/    projected into deimos as git-excluded symlinks: CLAUDE.md and .claude/rules/
+    ├── bin/        dev tooling, run at the repo root: dmx-install (setup), dmx-check-* (lint),
+    │                 dmx-fetch-claude-docs (refresh the upstream docs snapshot)
+    ├── docs/       contributor notes on vendoring, plus claude-upstream/ — a committed snapshot of
+    │                 the Claude Code docs pages the repo's platform-behavior claims cite
+    └── .claude/    deimosx's own Claude config (settings, path-scoped rules, the dmx-plugin-review skill)
 ```
 
 The dividing line is **who runs the thing**. `plugin/` is what Claude loads through the mount; `bin/` and `docs/` at the
@@ -71,10 +74,10 @@ it can't depend on it). The npm project (`node_modules`, lint, husky) also lives
 ## How it works
 
 **The mount.** `dmx-install` symlinks `deimos/.claude/skills/deimosx → deimosx/plugin` and excludes the whole `.claude/`
-directory from deimos's git via `.git/info/exclude`. Claude Code (v2.1.157+) auto-loads any directory under
-`.claude/skills/` that carries a `.claude-plugin/plugin.json`, so a plain `claude` picks deimosx up with no flag. The
-step is manual and one-time rather than a hook: the symlink is what makes Claude load deimosx at all, so deimosx's own
-hooks can't create it.
+directory (plus the projected `CLAUDE.md`) from deimos's git via `.git/info/exclude`. Claude Code (v2.1.157+) auto-loads
+any directory under `.claude/skills/` that carries a `.claude-plugin/plugin.json`, so a plain `claude` picks deimosx up
+with no flag. The step is manual and one-time rather than a hook: the symlink is what makes Claude load deimosx at all,
+so deimosx's own hooks can't create it.
 
 **Two roots at runtime.** The deimos source is the current working tree — skills read and write it with ordinary
 relative paths (`src/...`) and run `git` against it directly. deimosx's own content is reached through
@@ -96,7 +99,8 @@ its per-path exclude entries into the single `.claude/` one.
 them. The projected `CLAUDE.md` therefore points Claude at them explicitly — run `openspec list --specs` for the current
 capabilities, then `Read` one by path — so a plain deimos session knows they exist without enumerating them in
 always-loaded context. The flip side: specs and code are in separate git repos that can drift, so keeping them in sync
-is a manual discipline.
+is a manual discipline — treat the specs under `plugin/openspec/specs/` as a starting point and reconcile them against
+your own checkout.
 
 ## Contributing
 
@@ -113,6 +117,3 @@ nothing should leave the machine on a vacuously green lint. Bypass with `git com
 `git push --no-verify`.
 
 After editing a skill the change is live; after editing an agent, run `/reload-plugins`.
-
-The specs under `plugin/openspec/specs/` describe deimos's capabilities as a starting point — reconcile them against
-your own checkout.

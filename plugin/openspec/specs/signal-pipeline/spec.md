@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the six-stage signal chain a raw measurement traverses before becoming a dispatcher row: RF filter → analog conditioning → ADC → FIR fractional-delay alignment → Butterworth IIR (order-2 above ~40 Hz, order-1 below) → decimation to output rate. Pins state-space IIR form, summation order for float precision, and steady-state init to suppress startup steps.
+Defines the six-stage signal chain a raw measurement traverses before becoming a dispatcher row: RF filter → analog conditioning → ADC → FIR fractional-delay alignment → second-order Butterworth IIR (delta-form second-order sections) → decimation to output rate. Pins analytic filter construction shared between firmware and application, the delta-form IIR realization for float precision, and steady-state init to suppress startup steps.
 
 ## Requirements
 ### Requirement: A measurement passes through a fixed six-stage pipeline before reaching a dispatcher
@@ -13,7 +13,7 @@ Each raw measurement SHALL traverse the following stages in order before it beco
 2. **Active low-pass** (hardware, Sallen-Key after the instrumentation amplifier)
 3. **ADC input filter** (hardware, at the ADC inputs)
 4. **FIR fractional delay** (firmware, cross-channel time alignment)
-5. **Butterworth IIR** (firmware, state-space canonical form)
+5. **Butterworth IIR** (firmware, delta-form second-order sections)
 6. **Decimation** (firmware, to the user-requested output rate)
 
 The stages MUST be composed in this order so that each stage's input bandwidth assumption is honored by the previous stage. The per-sample firmware path is raw-ADC → voltage-scale → stage-4 FIR → stage-5 IIR; stage 6 is implicit — the output-rate timer reads the latest filtered value, and internal samples between readouts are discarded rather than accumulated.
@@ -39,13 +39,13 @@ Stage 4 SHALL apply a per-channel FIR fractional-delay filter, implemented as a 
 #### Scenario: Three-tap FIR is the default order
 
 - **WHEN** a channel is processed through stage 4
-- **THEN** a 3-tap (polynomial order 2) FIR MUST be the default, because higher orders add overshoot and precision problems without meaningful accuracy gains
+- **THEN** a 3-tap (polynomial order 2) FIR MUST be the default
 
-### Requirement: Butterworth IIR is implemented in state-space canonical form
+### Requirement: Butterworth IIR is implemented in delta-form second-order sections
 
-Stage 5 SHALL be a Butterworth IIR in state-space canonical form (not biquad or direct-form II), so that each per-sample update reduces to vector dot products with the minimum number of nonzero coefficients. A second-order Butterworth SHALL be used at normal reporting rates; firmware MAY fall back to a first-order Butterworth when the reporting-rate-to-ADC-rate ratio drops below the implementation's minimum supported cutoff (roughly below ~40 Hz output in the current firmware).
+Stage 5 SHALL be a second-order Butterworth IIR realized as delta-operator second-order sections (not biquad or direct-form II), so that the recurrence stays well-conditioned in 32-bit floats at small cutoff ratios. Coefficients SHALL be constructed analytically at configure time from the exact requested cutoff ratio (analog prototype mapped by bilinear transform), not interpolated from precomputed tables. The cutoff ratio is clamped only at its maximum; there is no minimum supported cutoff and no first-order fallback at low output rates — the same second-order filter serves the full output-rate range.
 
-The initial state at run start SHALL be the filter's steady-state response to the first observed input, computed in closed form (no matrix inversion). The first output sample MUST NOT contain an artificial step from zero to the input value.
+The initial state at run start SHALL be the filter's steady-state response to the first observed input, computed in closed form section by section (no matrix inversion). The first output sample MUST NOT contain an artificial step from zero to the input value.
 
 Edge case: if the last-known input value is non-finite at configure time (for example, immediately after power-on, before the first internal ADC sample has been stored), the firmware resets the steady-state seed to zero — a step from zero IS possible in that narrow window.
 
@@ -83,9 +83,18 @@ The per-channel internal ADC burst-scan rate SHALL be ~33 kHz (aggregate ~660 kS
 
 ### Requirement: Floating-point correctness is preserved through the firmware stages
 
-Firmware implementations of stages 4–6 SHALL be built without `-ffast-math` or equivalent flags that break IEEE-754 reassociation guarantees. Summation order and FMA usage SHALL be treated as correctness concerns, not optimization concerns. IIR dot products MUST sum coefficients from smallest magnitude to largest (or an equivalent roundoff-controlled ordering) rather than accepting the natural evaluation order.
+Firmware implementations of stages 4–6 SHALL be built without `-ffast-math` or equivalent flags that break IEEE-754 reassociation guarantees. Evaluation order and FMA usage SHALL be treated as correctness concerns, not optimization concerns. Filter design SHALL be carried out in 64-bit floats, with only the final runtime coefficients cast to 32-bit.
 
 #### Scenario: Roundoff error in the IIR
 
-- **WHEN** the Butterworth IIR accumulates a dot product of coefficients with historical states
-- **THEN** the implementation MUST sum smallest-magnitude terms first (or apply an equivalent roundoff-controlled ordering) rather than accepting the natural evaluation order
+- **WHEN** the stage-5 IIR runs at a small cutoff ratio (low output rate relative to the internal ADC rate)
+- **THEN** the delta-form realization MUST keep the recurrence well-conditioned in 32-bit floats rather than accepting z-domain coefficients that degenerate at that ratio
+
+### Requirement: Application code can obtain the exact firmware filter responses
+
+The shared library SHALL expose the board constants and filter construction the firmware uses, so applications can build the same filters and query their frequency responses. Per channel, this SHALL cover the analog front end (Sallen-Key low-pass plus ADC input RC) in continuous time, the fractional-delay FIR and Butterworth IIR in discrete time, and the combined measurement chain as transfer functions or Bode data. Because firmware constructs its filters through this same shared code, the application-side responses match the filters running on the hardware exactly — not a separately-maintained approximation.
+
+#### Scenario: Application computes the response the firmware is running
+
+- **WHEN** an application requests the filter transfer functions for a given cutoff ratio and sample rate
+- **THEN** the returned responses MUST come from the same construction path the firmware uses at configure time, so they exactly describe the deployed filters
