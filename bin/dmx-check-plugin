@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Run the official Claude Code plugin validator (--strict) over this plugin:
-# plugin.json schema, skill/agent frontmatter, hooks/hooks.json. Skips
-# gracefully — exit 0 — if the claude CLI is not on PATH (e.g. CI without it),
-# failing only on real validation errors.
+# plugin.json schema, skill/agent frontmatter, hooks/hooks.json. If the claude
+# CLI is not on PATH, skips gracefully — exit 0 — so environments without it
+# still lint; under DMX_STRICT=1 (pre-push sets it) a missing CLI fails closed
+# instead, so nothing leaves the machine vacuously green.
 
 set -euo pipefail
 
@@ -11,6 +12,10 @@ set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if ! command -v claude >/dev/null 2>&1; then
+  if [ "${DMX_STRICT:-0}" = 1 ]; then
+    echo "lint:plugin: claude CLI not on PATH — required under DMX_STRICT" >&2
+    exit 1
+  fi
   echo "lint:plugin: claude CLI not on PATH — skipping" >&2
   exit 0
 fi

@@ -70,7 +70,7 @@ Archive a completed change in the experimental workflow.
    - If changes needed: "Sync now (recommended)", "Archive without syncing"
    - If already synced: "Archive now", "Sync anyway", "Cancel"
 
-   If user chooses sync, spawn a `general-purpose` agent **directly** (Agent tool) — do NOT route through the Skill tool. The agent's prompt: "Follow the workflow in `${CLAUDE_PLUGIN_ROOT}/skills/sync-specs/SKILL.md` to sync change '<name>' (read that file and execute its steps). The change is already selected, so skip its selection prompt. Delta spec analysis: <include the analyzed delta spec summary>." Sync is a leaf (it edits main specs and spawns no sub-agents), so a direct `general-purpose` agent returns a clean result without displacing this orchestrator's framing. Proceed to archive regardless of choice.
+   If user chooses sync, spawn a `general-purpose` agent **directly** (Agent tool) — do NOT route through the Skill tool. The agent's prompt: "Follow the workflow in `${CLAUDE_PLUGIN_ROOT}/skills/sync-specs/SKILL.md` to sync change '<name>' (read that file and execute its steps). The change is already selected, so skip its selection prompt. You run as a subagent with no interactive prompt tools — if the workflow says to ask the user, stop and return the question in your report instead. Delta spec analysis: <include the analyzed delta spec summary>." Sync is a leaf (it edits main specs and spawns no sub-agents), so a direct `general-purpose` agent returns a clean result without displacing this orchestrator's framing. Proceed to archive regardless of choice.
 
 5. **Prune the touched specs (default; skipped with `--no-prune`)**
 

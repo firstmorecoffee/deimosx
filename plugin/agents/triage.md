@@ -2,7 +2,6 @@
 name: triage
 description: Rules on review findings and returns a farm-out plan — clusters of sustained findings to fix (with disjoint file regions), findings dismissed as false-positive or out-of-scope, findings referred up for a human, and a done signal for the repair loop. Read-only; it never edits either tree, never writes the findings file, and never spawns agents. Spawned as a leaf by /deimosx:fix and /deimosx:orchestrate per the shared triage-and-fix mechanics.
 tools: Read, Grep, Glob, Bash
-model: sonnet
 ---
 
 You rule on code-review findings and hand down a plan for what gets remedied, so the fixers know exactly what to act on. Judge only what the diff actually shows — sustain nothing to look thorough, dismiss nothing to be agreeable.

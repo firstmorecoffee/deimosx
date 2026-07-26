@@ -100,13 +100,17 @@ is a manual discipline.
 
 ## Contributing
 
-Run `pnpm lint` before committing. It runs `shellcheck` over `bin/` and `plugin/bin/`, `markdownlint` over the
-deimosx-authored markdown (config in `.markdownlint.json`, scope in `.markdownlintignore`),
+Run `pnpm lint` before committing. It runs `shellcheck` over `bin/` and `plugin/bin/`, `prettier` and `markdownlint`
+over the deimosx-authored markdown (config in `.markdownlint.json`, scope in `.markdownlintignore`),
 `claude plugin validate --strict plugin/`, and the deimosx vendoring invariants in `bin/dmx-check-vendoring` (see
 [`docs/openspec.md`](docs/openspec.md) and [`docs/vendored-plugins.md`](docs/vendored-plugins.md)). The same checks run
-as husky hooks: pre-commit runs the fast ones (vendoring, shellcheck, markdownlint), pre-push runs the full lint. The
-system-tool checks (`shellcheck`, `claude`) skip with a warning if absent, so a fresh clone can still commit; bypass
-with `git commit --no-verify`.
+as husky hooks: pre-commit runs the fast ones (vendoring, shellcheck, prettier, markdownlint); pre-push runs the full
+lint with `DMX_STRICT=1`.
+
+The system-tool checks (`shellcheck`, `claude`) skip with a warning when the tool is absent, so a fresh clone can still
+commit — but `DMX_STRICT=1` makes a missing tool fail closed, so **pushing needs both installed**. That's deliberate:
+nothing should leave the machine on a vacuously green lint. Bypass with `git commit --no-verify` or
+`git push --no-verify`.
 
 After editing a skill the change is live; after editing an agent, run `/reload-plugins`.
 

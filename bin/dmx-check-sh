@@ -2,9 +2,10 @@
 # Run shellcheck over every bash script in the repo's two bin/ dirs — the
 # repo-root bin/ (dev tooling: linters, installers) and plugin/bin/ (the
 # openspec runtime wrapper). Scripts are discovered by shebang, so new ones
-# are covered automatically. Skips gracefully — exit 0 — if shellcheck is not
-# installed, since it's a system tool, not an npm dependency; a fresh clone
-# without it should still be able to commit. Fails only on real findings.
+# are covered automatically. If shellcheck is not installed (it's a system
+# tool, not an npm dependency), skips gracefully — exit 0 — so a fresh clone
+# can still commit; under DMX_STRICT=1 (pre-push sets it) a missing tool
+# fails closed instead, so nothing leaves the machine vacuously green.
 
 set -euo pipefail
 
@@ -12,6 +13,10 @@ set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if ! command -v shellcheck >/dev/null 2>&1; then
+  if [ "${DMX_STRICT:-0}" = 1 ]; then
+    echo "lint:sh: shellcheck not installed (brew install shellcheck) — required under DMX_STRICT" >&2
+    exit 1
+  fi
   echo "lint:sh: shellcheck not installed (brew install shellcheck) — skipping" >&2
   exit 0
 fi

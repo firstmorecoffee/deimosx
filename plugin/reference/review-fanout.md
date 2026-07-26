@@ -21,8 +21,9 @@ Make a todo list of the phases before starting.
 
 ## Phase 1: Gather guidance files
 
-Use a Haiku agent to return a list of file paths (not contents) to any relevant CLAUDE.md files in the current deimos
-tree: the root CLAUDE.md (if one exists), plus any CLAUDE.md files in directories whose files the diff modified.
+Use a Haiku agent (a deliberate downgrade — this phase is mechanical) to return a list of file paths (not contents) to
+any relevant CLAUDE.md files in the current deimos tree: the root CLAUDE.md (if one exists), plus any CLAUDE.md files in
+directories whose files the diff modified.
 
 ## Phase 2: Summarize the change
 
@@ -30,11 +31,11 @@ Use a Haiku agent to read the diff (`git diff <base>...HEAD`) and return a brief
 
 ## Phase 3: Review in parallel
 
-Launch 5 parallel Sonnet agents to independently review the diff. Each returns a list of issues, the reason each was
-flagged (CLAUDE.md adherence, bug, historical git context, etc.), and a judged severity per issue —
-`critical | important | suggestion`. Remind each agent that the code is the current working tree (the deimos checkout),
-and tell each agent its **final message must be its findings report and nothing else — do not end the turn on a tool
-result**.
+Launch 5 parallel agents to independently review the diff — no model override; review is judgment work, so the reviewers
+inherit the session model. Each returns a list of issues, the reason each was flagged (CLAUDE.md adherence, bug,
+historical git context, etc.), and a judged severity per issue — `critical | important | suggestion`. Remind each agent
+that the code is the current working tree (the deimos checkout), and tell each agent its **final message must be its
+findings report and nothing else — do not end the turn on a tool result**.
 
 Tell each reviewer: surface findings **on judgment** — do not score them on a numeric confidence rubric or filter
 against a threshold. Report every issue you judge genuine and in scope (still filtering the false positives below

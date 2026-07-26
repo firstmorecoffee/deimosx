@@ -7,10 +7,13 @@
 #
 #   1. The mount. Symlinks deimos/.claude/skills/deimosx -> deimosx/plugin.
 #      Claude Code (v2.1.157+) auto-loads any dir under .claude/skills/ that
-#      carries a .claude-plugin/plugin.json, so a plain `claude` picks deimosx
-#      up with no --plugin-dir flag. This is manual rather than a hook because
-#      the symlink is what makes Claude load deimosx at all — deimosx's own
-#      hooks can't create the thing that loads them.
+#      carries a .claude-plugin/plugin.json ("@skills-dir" plugins — see
+#      docs/claude-upstream/plugins-reference.md), so a plain `claude` picks
+#      deimosx up with no --plugin-dir flag. Project-scope @skills-dir plugins
+#      load only when Claude is launched from the directory holding .claude/,
+#      hence the launch-from-deimos-root note at the end. This is manual rather
+#      than a hook because the symlink is what makes Claude load deimosx at all
+#      — deimosx's own hooks can't create the thing that loads them.
 #
 #   2. The overlay. Projects overlay/ (the root CLAUDE.md and the .claude/rules
 #      tree) into the checkout as more symlinks:

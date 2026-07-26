@@ -96,7 +96,9 @@ be re-applied intelligently after regeneration.
 10. **archive composes by direct agent, not Skill-tool indirection** — upstream's sync handoff spawns a
     `general-purpose` subagent told to "use the Skill tool", which displaces the orchestrator's framing. Ours has the
     agent follow the sync-specs SKILL.md workflow directly. If a future upstream port reintroduces the Skill-tool
-    prompt, rewrite it again (the vendoring check greps for it).
+    prompt, rewrite it again (the vendoring check greps for it). The spawn prompt also carries a defer line — the agent
+    runs with no interactive prompt tools (AskUserQuestion is stripped in subagents), so if the workflow says to ask the
+    user it must stop and return the question in its report instead of dead-prompting.
 11. **archive prunes touched specs by default** (`--no-prune` skips) — a new step 5 between sync and the `mv`, spawning
     the shared prune agent (see the native `prune` skill) on only the capabilities the change touched.
 12. **propose ends with a non-blocking final review** — step 5 spawns one `general-purpose` agent with
